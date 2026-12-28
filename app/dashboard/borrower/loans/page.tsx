@@ -5,6 +5,7 @@ import { getBorrowerDashboardMetrics, presentBorrowerMetrics } from "@/lib/dashb
 import { borrowerNavLinks } from "@/lib/dashboard/borrower-links";
 import { getDb } from "@/lib/db/client";
 import { getBorrowerLoans, getProfile } from "@/lib/db/queries";
+import { formatCurrency, formatDateUtc } from "@/lib/utils/formatting";
 import { getFundingProgress } from "@/lib/loans/funding";
 
 export default async function BorrowerLoansPage() {
@@ -21,21 +22,24 @@ export default async function BorrowerLoansPage() {
     const status = String(loan.status ?? "requested");
     const progress = getFundingProgress(loan.principal_amount, loan.funded_amount);
     const effectiveStatus =
-      status === "requested" && progress.isFullyFunded ? "funded" : status;
+      (status === "requested" || status === "approved") && progress.isFullyFunded ? "funded" : status;
 
-    return { ...loan, status: effectiveStatus, funded_amount: progress.funded };
+    return {
+      id: loan.id,
+      status: effectiveStatus,
+      principal_amount: progress.principal,
+      funded_amount: progress.funded,
+      repaid_amount: Number(loan.repaid_amount),
+      due_at: loan.due_at,
+      created_at: loan.created_at,
+    };
   });
 
   const isKycVerified = profile?.kyc_status === "verified";
   const canApplyLoan  = isKycVerified;
   const maxLoanAmount = canApplyLoan ? metrics.availableCredit : 0;
 
-  const REPAYABLE_STATUSES = ["active", "funded", "approved"];
-  const activeLoans = normalizedLoans.filter((l) => REPAYABLE_STATUSES.includes(String(l.status)));
-  const repayableLoan = activeLoans[0] ?? null;
-  const dueAmount = repayableLoan
-    ? Math.max(0, Number(repayableLoan.principal_amount ?? 0) - Number(repayableLoan.repaid_amount ?? 0))
-    : 0;
+  const activeLoans = normalizedLoans.filter((loan) => ["active", "funded"].includes(loan.status));
 
   return (
     <WorkspaceFrame
@@ -67,10 +71,33 @@ export default async function BorrowerLoansPage() {
         <BorrowerForms
           canApplyLoan={canApplyLoan}
           maxLoanAmount={maxLoanAmount}
-          loans={normalizedLoans as unknown as { id: string; status: string; due_at: string | null; principal_amount: number; funded_amount?: number; repaid_amount: number; apr_bps?: number; duration_days?: number; created_at?: string | null; }[]}
-          selectedRepaymentLoan={repayableLoan as unknown as { id: string; status: string; due_at: string | null; principal_amount: number; repaid_amount: number } | null}
-          dueAmount={dueAmount}
+          loans={normalizedLoans}
         />
+
+        {activeLoans.length > 0 && (
+          <article className="workspace-card workspace-card--full">
+            <h2 className="workspace-card-title">Make a repayment</h2>
+            <p className="workspace-card-copy">Choose a loan to review the balance and sign with your wallet.</p>
+            {activeLoans.map((loan) => (
+              <div key={loan.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem", marginTop: "1rem" }}>
+                <div>
+                  <strong>Loan #{loan.id.slice(0, 8)}</strong>
+                  <p className="workspace-card-copy">
+                    Principal {formatCurrency(loan.principal_amount)}
+                    {loan.due_at && <> &middot; Due {formatDateUtc(loan.due_at)}</>}
+                  </p>
+                </div>
+                <a
+                  className="workspace-button workspace-button--primary"
+                  href={`/dashboard/borrower/repay?loanId=${loan.id}`}
+                  aria-label={`Review repayment for loan ${loan.id.slice(0, 8)}`}
+                >
+                  Review repayment
+                </a>
+              </div>
+            ))}
+          </article>
+        )}
       </div>
     </WorkspaceFrame>
   );

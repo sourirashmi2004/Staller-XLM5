@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import BorrowerLoansPage from "@/app/dashboard/borrower/loans/page";
 import BorrowerRepayPage from "@/app/dashboard/borrower/repay/page";
 
 const { recent, lookup } = vi.hoisted(() => ({ recent: vi.fn(), lookup: vi.fn() }));
@@ -19,6 +20,7 @@ vi.mock("@/lib/dashboard/metrics", () => ({
 vi.mock("@/components/dashboard/WorkspaceFrame", () => ({
   WorkspaceFrame: ({ children }: { children: React.ReactNode }) => children,
 }));
+vi.mock("@/components/dashboard/borrower/BorrowerForms", () => ({ BorrowerForms: () => null }));
 vi.mock("@/components/dashboard/borrower/BorrowerRepayWidget", () => ({
   BorrowerRepayWidget: ({ loan }: { loan: { id: string } }) => "pay:" + loan.id,
 }));
@@ -60,6 +62,19 @@ describe("Borrower repayment links", () => {
     expect(await render(other.id)).not.toContain("pay:");
     recent.mockResolvedValue([active]);
     expect(await render(other.id)).not.toContain("pay:");
+  });
+
+  it("links each funded loan from the application page to the wallet flow", async () => {
+    recent.mockResolvedValue([
+      active, { ...other, status: "funded" },
+      { ...active, id: "partial", status: "approved", funded_amount: "25" },
+      { ...active, id: "settled", status: "repaid" },
+    ]);
+    const html = renderToStaticMarkup(await BorrowerLoansPage());
+    expect(html).toContain("/dashboard/borrower/repay?loanId=" + active.id);
+    expect(html).toContain("/dashboard/borrower/repay?loanId=" + other.id);
+    expect(html).not.toContain("loanId=partial");
+    expect(html).not.toContain("loanId=settled");
   });
 
   it("retrieves a requested older loan for the authenticated borrower", async () => {

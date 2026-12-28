@@ -458,165 +458,6 @@ export function LoanApplicationForm({
   );
 }
 
-interface RepaymentFormProps {
-  loanAmount: number;
-  repaidAmount: number;
-  loan?: BorrowerLoan | null;
-  onSubmit: (amount: number) => Promise<void>;
-}
-
-export function RepaymentForm({
-  loanAmount,
-  repaidAmount,
-  loan,
-  onSubmit,
-}: RepaymentFormProps) {
-  const [amount, setAmount] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-
-  const dueAmount = loanAmount - repaidAmount;
-  const maxRepayment = dueAmount;
-
-  const handlePayMinimum = async () => {
-    const minPayment = Math.max(100, dueAmount * 0.1);
-    await submitPayment(Math.min(minPayment, dueAmount));
-  };
-
-  const handlePayFull = async () => {
-    await submitPayment(dueAmount);
-  };
-
-  const submitPayment = async (payAmount: number) => {
-    setError("");
-    setLoading(true);
-
-    try {
-      await onSubmit(payAmount);
-      setAmount("");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Payment failed");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const amountNum = parseFloat(amount);
-    if (!amountNum || amountNum <= 0 || amountNum > maxRepayment) {
-      setError(`Payment must be between 1 and ${maxRepayment.toFixed(2)}`);
-      return;
-    }
-    await submitPayment(amountNum);
-  };
-
-  return (
-    <form onSubmit={handleSubmit} className="workspace-form">
-      <div className="workspace-form-group">
-        <p className="workspace-form-stat">
-          <span>Amount Owed:</span>
-          <strong>{dueAmount.toFixed(2)} XLM</strong>
-        </p>
-      </div>
-
-      {loan?.id && (
-        <div
-          style={{
-            background: "color-mix(in srgb, var(--primary) 6%, transparent)",
-            border: "1px solid color-mix(in srgb, var(--primary) 20%, transparent)",
-            borderRadius: "0.5rem",
-            padding: "0.75rem 0.9rem",
-            marginBottom: "0.75rem",
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: "0.5rem",
-              flexWrap: "wrap",
-            }}
-          >
-            <span style={{ fontSize: "0.8rem", color: "var(--fg)" }}>
-              ⚡ <strong>Varial On-Chain Repayment:</strong> Sign settlement transaction with adjusted interest.
-            </span>
-            <a
-              href={`/dashboard/borrower/repay?loanId=${loan.id}`}
-              style={{
-                fontSize: "0.78rem",
-                fontWeight: 700,
-                color: "var(--primary)",
-                textDecoration: "underline",
-                whiteSpace: "nowrap",
-              }}
-            >
-              Open Varial Payoff Interface →
-            </a>
-          </div>
-        </div>
-      )}
-
-      <div>
-        <label className="workspace-label">Custom Payment Amount</label>
-        <input
-          type="number"
-          step="0.01"
-          min="1"
-          max={maxRepayment}
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          onWheel={(e) => (e.target as HTMLInputElement).blur()}
-          placeholder="Enter payment amount"
-          className="workspace-input"
-          disabled={loading}
-        />
-      </div>
-
-      {error && <p className="workspace-error">{error}</p>}
-
-      <div
-        className="workspace-form-actions"
-        style={{
-          flexDirection: "column",
-          gap: "0.6rem",
-          marginTop: "0.6rem",
-        }}
-      >
-        <button
-          type="button"
-          onClick={handlePayFull}
-          disabled={loading}
-          className="workspace-button workspace-button--primary"
-          style={{ width: "100%" }}
-        >
-          {loading ? "Processing..." : "Pay Full Amount"}
-        </button>
-        <div style={{ display: "flex", gap: "0.6rem" }}>
-          <button
-            type="button"
-            onClick={handlePayMinimum}
-            disabled={loading}
-            className="workspace-button workspace-button--secondary"
-            style={{ flex: 1 }}
-          >
-            {loading ? "Processing..." : "Pay Minimum"}
-          </button>
-          <button
-            type="submit"
-            disabled={loading || !amount}
-            className="workspace-button workspace-button--primary"
-            style={{ flex: 1 }}
-          >
-            {loading ? "Processing..." : "Pay Custom"}
-          </button>
-        </div>
-      </div>
-    </form>
-  );
-}
-
 interface BorrowerLoan {
   id: string;
   status: string;
@@ -634,16 +475,12 @@ interface BorrowerFormsProps {
   canApplyLoan: boolean;
   maxLoanAmount: number;
   loans: BorrowerLoan[];
-  selectedRepaymentLoan: BorrowerLoan | null;
-  dueAmount: number;
 }
 
 export function BorrowerForms({
   canApplyLoan,
   maxLoanAmount,
   loans,
-  selectedRepaymentLoan,
-  dueAmount,
 }: BorrowerFormsProps) {
   const router = useRouter();
   const [monitoringDays] = useState(0);
@@ -654,7 +491,7 @@ export function BorrowerForms({
   const [showWalletModal, setShowWalletModal] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
   const pendingLoans = loans.filter(
-    (loan) => String(loan.status) === "requested"
+    (loan) => loan.status === "requested" || loan.status === "approved"
   );
 
   // Sync connected wallet on mount
@@ -830,30 +667,6 @@ export function BorrowerForms({
     }
   };
 
-  const handleRepayment = async (amount: number) => {
-    if (!selectedRepaymentLoan?.id) {
-      throw new Error("No loan selected for repayment");
-    }
-
-    try {
-      const response = await fetch("/api/loans/repay", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ loanId: selectedRepaymentLoan.id, amount }),
-      });
-
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || "Payment failed");
-      }
-
-      router.refresh();
-      alert("Payment recorded successfully!");
-    } catch (error) {
-      throw error;
-    }
-  };
-
   return (
     <>
       <WalletSelectionModal
@@ -969,46 +782,6 @@ export function BorrowerForms({
         </article>
       )}
 
-      <article className="workspace-card">
-        <h2 className="workspace-card-title">Make a Repayment</h2>
-        {!selectedRepaymentLoan ? (
-          <>
-            <p className="workspace-card-copy">
-              No active loan available for repayment.
-            </p>
-            {pendingLoans.length > 0 && (
-              <p
-                className="workspace-card-copy"
-                style={{ marginTop: "0.5rem", color: "var(--warning)" }}
-              >
-                You still have a pending loan request. Repayment will appear
-                after a lender funds it.
-              </p>
-            )}
-          </>
-        ) : (
-          <>
-            <p className="workspace-card-copy">
-              Loan #{String(selectedRepaymentLoan.id).slice(0, 8)}
-            </p>
-            <p className="workspace-card-copy">
-              Still owe: {formatCurrency(dueAmount)}
-            </p>
-            <p className="workspace-card-copy">
-              Next due:{" "}
-              {selectedRepaymentLoan.due_at
-                ? formatDateUtc(String(selectedRepaymentLoan.due_at))
-                : "-"}
-            </p>
-            <RepaymentForm
-              loanAmount={Number(selectedRepaymentLoan.principal_amount ?? 0)}
-              repaidAmount={Number(selectedRepaymentLoan.repaid_amount ?? 0)}
-              loan={selectedRepaymentLoan}
-              onSubmit={handleRepayment}
-            />
-          </>
-        )}
-      </article>
     </>
   );
 }
