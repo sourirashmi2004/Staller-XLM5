@@ -1,4 +1,5 @@
 import { WorkspaceFrame } from "@/components/dashboard/WorkspaceFrame";
+import { RepaymentCalendar } from "@/components/dashboard/borrower/RepaymentCalendar";
 import { BorrowerRepayWidget } from "@/components/dashboard/borrower/BorrowerRepayWidget";
 import { requireAuthenticatedUser } from "@/lib/auth/session";
 import { getBorrowerDashboardMetrics, presentBorrowerMetrics } from "@/lib/dashboard/metrics";
@@ -89,43 +90,7 @@ export default async function BorrowerRepayPage({
               </p>
             </article>
 
-            {/* Multiple active loans switcher */}
-            {repayableLoans.length > 1 && (
-              <article className="workspace-card workspace-card--full" style={{ padding: "1rem" }}>
-                <h3 style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--fg)", marginBottom: "0.6rem", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                  Select Active Loan to Repay ({repayableLoans.length} active)
-                </h3>
-                <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
-                  {repayableLoans.map((l) => {
-                    const isSelected = String(l.id) === String(repayableLoan.id);
-                    return (
-                      <a
-                        key={String(l.id)}
-                        href={`/dashboard/borrower/repay?loanId=${l.id}`}
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "0.4rem",
-                          padding: "0.5rem 0.85rem",
-                          borderRadius: "0.5rem",
-                          textDecoration: "none",
-                          fontSize: "0.82rem",
-                          fontWeight: 700,
-                          border: isSelected ? "2px solid var(--primary)" : "1px solid var(--border)",
-                          background: isSelected ? "color-mix(in srgb, var(--primary) 8%, transparent)" : "var(--surface)",
-                          color: isSelected ? "var(--primary)" : "var(--fg)",
-                          transition: "all 0.15s ease",
-                        }}
-                      >
-                        <span>Loan #{String(l.id).slice(0, 8)}</span>
-                        <span style={{ fontWeight: 800 }}>{formatCurrency(Number(l.principal_amount))}</span>
-                        {isSelected && <span style={{ color: "var(--primary)" }}>✓</span>}
-                      </a>
-                    );
-                  })}
-                </div>
-              </article>
-            )}
+            <RepaymentCalendar loans={repayableLoans} selectedId={repayableLoan.id} />
 
             <BorrowerRepayWidget
               key={repayableLoan.id}

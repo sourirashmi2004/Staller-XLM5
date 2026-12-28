@@ -1,0 +1,58 @@
+.heading, .loan, .selected {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .45rem;
+}
+
+.heading svg, .selected, .loan { color: var(--primary); }
+
+.list {
+  container-type: inline-size;
+  display: grid;
+  gap: .5rem;
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0 0;
+  max-height: 22rem;
+  overflow: auto;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(11rem, 1fr) minmax(12rem, 1fr) auto;
+  gap: .85rem;
+  align-items: center;
+  padding: .9rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: .85rem;
+  font-size: .85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.row[data-selected="true"] {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 5%, var(--surface));
+}
+
+.row a:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.date, .loan { font-weight: 700; }
+.loan { text-decoration: underline; text-underline-offset: .18rem; }
+.selected { gap: .15rem; font-size: .75rem; }
+.status, .principal {
+  display: block;
+  margin-top: .3rem;
+  color: var(--fg-muted);
+  font-size: .8rem;
+}
+.status { font-weight: 600; }
+.status[data-status="Overdue"] { color: var(--danger); }
+.status[data-status="Due within 48h"] { color: var(--warning); }
+
+@container (max-width: 42rem) {
+  .row { grid-template-columns: 1fr; justify-items: start; }
+}

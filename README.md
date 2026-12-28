@@ -52,7 +52,7 @@ To verify these changes without a wallet or database, use Node 24 and run:
 
 ```bash
 npm ci
-npm test -- __tests__/lib/loan-funding.test.ts __tests__/lib/repayment-quote.test.ts __tests__/app/borrower-repay-page.test.ts
+npm test -- __tests__/lib/loan-funding.test.ts __tests__/lib/repayment-quote.test.ts __tests__/lib/repayment-calendar.test.ts __tests__/app/borrower-repay-page.test.ts
 ```
 
 ### Borrow with a Stellar wallet
@@ -62,6 +62,18 @@ Choose Borrower, sign a wallet challenge, and complete the verification steps. T
 [![Select Borrower or Lender and sign in with Stellar](docs/screenshots/auth.png)](docs/screenshots/auth.png)
 
 [![Borrower overview with trust score, available credit, verification and health factor](docs/screenshots/borrower-dashboard-light.png)](docs/screenshots/borrower-dashboard-light.png)
+
+### Add a repayment reminder
+
+Open **Repay Loan** in the borrower dashboard and choose **Add to calendar** for a
+future due date. The schedule lists repayable loans from the latest 20 records
+plus an older loan opened by direct link. Times are shown in UTC. The downloaded
+calendar file omits the loan ID, amount and wallet address.
+
+Import the file into a calendar you trust. It requests an alert one day before
+the deadline, one hour before when less time remains, or at the deadline if
+there is an hour or less left. Calendar settings determine whether alerts appear.
+Delete or replace the event yourself if the loan changes or closes.
 
 ### Compare requests and track lending
 

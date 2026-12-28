@@ -84,6 +84,20 @@ describe("Borrower repayment links", () => {
     expect(html).not.toContain("loanId=settled");
   });
 
+  it("orders deadlines without changing the selected loan and excludes settled loans", async () => {
+    recent.mockResolvedValue([
+      { ...active, due_at: "2099-05-10T15:30:00Z" },
+      { ...other, due_at: "2099-05-01T12:00:00Z" },
+      { ...active, id: "closed", status: "repaid", due_at: "2099-05-11T00:00:00Z" },
+    ]);
+    const html = await render(active.id);
+    expect(html).toContain("pay:" + active.id);
+    expect(html.indexOf("2099-05-01T12:00:00.000Z")).toBeLessThan(html.indexOf("2099-05-10T15:30:00.000Z"));
+    expect(html).toContain("15:30 UTC");
+    expect(html.match(/download="steller-repayment.ics"/g)).toHaveLength(2);
+    expect(html).not.toContain("Add to calendar for Loan #closed");
+  });
+
   it("retrieves a requested older loan for the authenticated borrower", async () => {
     lookup.mockResolvedValue(other);
     const html = await render(other.id.toUpperCase());
