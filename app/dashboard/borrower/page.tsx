@@ -111,9 +111,6 @@ export default async function BorrowerDashboardPage() {
   const pendingXlm   = pendingLoans.reduce((sum, l) => sum + Number(l.principal_amount ?? 0), 0);
 
   const repayableLoan = activeLoans[0] ?? null;
-  const dueAmount = repayableLoan
-    ? Math.max(0, Number(repayableLoan.principal_amount ?? 0) - Number(repayableLoan.repaid_amount ?? 0))
-    : 0;
 
   // ── Health Factor computation ──────────────────────────────────────────
   // Debt is valued at the live oracle price (issue #323), not a hardcoded
@@ -368,16 +365,8 @@ export default async function BorrowerDashboardPage() {
         {/* ── Quick Repayment Widget (if active loan) ── */}
         {repayableLoan && (
           <BorrowerRepayWidget
-            loan={{
-              id: String(repayableLoan.id),
-              principal_amount: Number(repayableLoan.principal_amount),
-              repaid_amount: Number(repayableLoan.repaid_amount ?? 0),
-              due_at: repayableLoan.due_at ? String(repayableLoan.due_at) : null,
-              created_at: repayableLoan.created_at ? String(repayableLoan.created_at) : null,
-              apr_bps: Number(repayableLoan.apr_bps ?? 1200),
-              duration_days: Number(repayableLoan.duration_days ?? 30),
-            }}
-            dueAmount={dueAmount}
+            key={repayableLoan.id}
+            loan={{ id: repayableLoan.id, due_at: repayableLoan.due_at }}
           />
         )}
 

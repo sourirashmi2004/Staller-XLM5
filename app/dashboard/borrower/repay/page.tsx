@@ -50,15 +50,12 @@ export default async function BorrowerRepayPage({
     ? repayableLoans.find((loan) => loan.id === targetLoanId) ?? null
     : repayableLoans[0] ?? null;
   const pendingLoans = normalizedLoans.filter((l) => String(l.status) === "requested");
-  const dueAmount = repayableLoan
-    ? Math.max(0, Number(repayableLoan.principal_amount ?? 0) - Number(repayableLoan.repaid_amount ?? 0))
-    : 0;
 
   return (
     <WorkspaceFrame
       roleLabel="Borrower Dashboard"
       heading="Repay Loan"
-      description="Make an early repayment on your active loan to save on interest and boost your Trust Score."
+      description="Review the outstanding balance and fees before signing a payment in your wallet."
       email={user.email ?? null}
       userName={String(user.fullName ?? profile?.full_name ?? "")}
       metrics={presentBorrowerMetrics(metrics)}
@@ -89,10 +86,10 @@ export default async function BorrowerRepayPage({
           </article>
         ) : (
           <>
-            {/* Trust score incentive */}
+            {/* Payment reminder */}
             <article className="workspace-card workspace-card--full" style={{ background: "color-mix(in srgb, var(--accent) 4%, transparent)", borderColor: "color-mix(in srgb, var(--accent) 20%, transparent)" }}>
               <p style={{ fontSize: "0.875rem", color: "var(--accent)", fontWeight: 600, margin: 0 }}>
-                💡 Each on-time repayment earns you <strong>+5 Trust Points</strong>. Early repayment earns <strong>+30 points</strong>, saves adjusted interest, and increases your credit limit.
+                Check the loan ID and amount before signing. A partial payment leaves the loan open.
               </p>
             </article>
 
@@ -136,16 +133,7 @@ export default async function BorrowerRepayPage({
 
             <BorrowerRepayWidget
               key={repayableLoan.id}
-              loan={{
-                id: String(repayableLoan.id),
-                principal_amount: Number(repayableLoan.principal_amount),
-                repaid_amount: Number(repayableLoan.repaid_amount ?? 0),
-                due_at: repayableLoan.due_at ? String(repayableLoan.due_at) : null,
-                created_at: repayableLoan.created_at ? String(repayableLoan.created_at) : null,
-                apr_bps: Number(repayableLoan.apr_bps ?? 1200),
-                duration_days: Number(repayableLoan.duration_days ?? 30),
-              }}
-              dueAmount={dueAmount}
+              loan={{ id: repayableLoan.id, due_at: repayableLoan.due_at }}
             />
 
             {/* All loans history */}

@@ -9,26 +9,18 @@ import {
   getWalletProviderLabel,
   signTransactionWithWallet,
 } from "@/lib/stellar/wallet";
-import { formatCurrency, formatDateUtc, formatTimeUtc } from "@/lib/utils/formatting";
+import { formatDateUtc, formatTimeUtc } from "@/lib/utils/formatting";
 import {
   splitRepaymentAcrossLenders,
   type LenderContribution,
 } from "@/lib/loans/funding";
 import {
-  calculateEarlyRepayment,
-  getElapsedDays,
-  type EarlyRepaymentCalculation,
-} from "@/lib/dashboard/interest-rates";
-
-interface RepayLoan {
-  id: string;
-  principal_amount: number;
-  repaid_amount: number;
-  due_at: string | null;
-  created_at?: string | null;
-  apr_bps?: number;
-  duration_days?: number;
-}
+  formatRepayment,
+  quarterPayment,
+  quoteChanged,
+  readRepaymentQuote,
+  type RepaymentQuote,
+} from "@/lib/loans/repayment-quote";
 
 interface RepaymentRecord {
   id: string;
@@ -51,31 +43,6 @@ type Step =
   | "signing"
   | "submitting"
   | "recording";
-
-interface EarlyRepaymentBreakdown {
-  isEarly: boolean;
-  elapsedDays: number;
-  daysRemaining: number;
-  adjustedInterest: number;
-  interestSaved: number;
-  interestSavedPct: number;
-  adjustedTotalDue: number;
-  adjustedRemainingDue: number;
-}
-
-interface RepaymentBreakdown {
-  principal: number;
-  interest: number;
-  platformFee: number;
-  platformWallet: string | null;
-  totalDue: number;
-  alreadyPaid: number;
-  remainingDue: number;
-  aprBps: number;
-  durationDays: number;
-  aprPct: number;
-  earlyRepayment?: EarlyRepaymentBreakdown;
-}
 
 function SuccessOverlay({
   data,
@@ -136,7 +103,7 @@ function SuccessOverlay({
           }}
         >
           <strong style={{ color: "var(--accent)" }}>
-            {formatCurrency(data.amount)}
+            {formatRepayment(data.amount)}
           </strong>{" "}
           has been sent and recorded.
         </p>
@@ -203,12 +170,8 @@ const STEP_LABELS: Record<Step, string> = {
   recording: "Recording repayment...",
 };
 
-export function BorrowerRepayWidget({
-  loan,
-  dueAmount: initialDue,
-}: {
-  loan: RepayLoan;
-  dueAmount: number;
+export function BorrowerRepayWidget({ loan }: {
+  loan: { id: string; due_at: string | null };
 }) {
   const router = useRouter();
   const [step, setStep] = useState<Step>("idle");
@@ -216,14 +179,9 @@ export function BorrowerRepayWidget({
   const [error, setError] = useState("");
   const [successData, setSuccessData] = useState<SuccessData | null>(null);
   const [repayments, setRepayments] = useState<RepaymentRecord[]>([]);
-  const [dueAmount, setDueAmount] = useState(initialDue);
-  const [showFeeBreakdown, setShowFeeBreakdown] = useState(false);
-  const [breakdownData, setBreakdownData] = useState<RepaymentBreakdown | null>(
-    null,
-  );
+  const [quote, setQuote] = useState<RepaymentQuote | null>(null);
+  const [quoteError, setQuoteError] = useState("");
   const [activeWalletLabel, setActiveWalletLabel] = useState("wallet");
-  const [earlyPayoffEnabled, setEarlyPayoffEnabled] = useState(true);
-  const [customElapsedDays, setCustomElapsedDays] = useState<number | null>(null);
 
   const fetchRepayments = useCallback(async () => {
     try {
@@ -238,15 +196,14 @@ export function BorrowerRepayWidget({
   }, [loan.id]);
 
   const fetchPreflight = useCallback(async () => {
+    setQuote(null);
+    setQuoteError("");
     try {
-      const res = await fetch(`/api/loans/repay/preflight?loanId=${loan.id}`);
-      if (res.ok) {
-        const json = await res.json();
-        setBreakdownData(json.breakdown);
-        setDueAmount(json.breakdown.remainingDue);
-      }
+      const res = await fetch(`/api/loans/repay/preflight?loanId=${loan.id}`, { cache: "no-store" });
+      if (!res.ok) throw new Error();
+      setQuote(readRepaymentQuote(await res.json(), loan.id));
     } catch {
-      /* non-fatal */
+      setQuoteError("Payment details unavailable. Refresh the quote before paying.");
     }
   }, [loan.id]);
 
@@ -255,40 +212,26 @@ export function BorrowerRepayWidget({
     fetchPreflight();
   }, [fetchRepayments, fetchPreflight]);
 
-  const totalDuration = breakdownData?.durationDays ?? loan.duration_days ?? 30;
-  const initialElapsed = breakdownData?.earlyRepayment?.elapsedDays ?? (
-    loan.created_at
-      ? getElapsedDays(loan.created_at, Date.now(), totalDuration)
-      : (loan.due_at ? Math.max(1, Math.min(totalDuration, totalDuration - Math.max(0, Math.ceil((new Date(loan.due_at).getTime() - Date.now()) / (1000 * 60 * 60 * 24))))) : 1)
-  );
-  const activeElapsedDays = customElapsedDays ?? initialElapsed;
-
-  // Real-time calculation of early adjusted repayment
-  const earlyCalc: EarlyRepaymentCalculation = calculateEarlyRepayment({
-    principal: breakdownData?.principal ?? loan.principal_amount,
-    aprBps: breakdownData?.aprBps ?? loan.apr_bps ?? 1200,
-    totalDays: totalDuration,
-    elapsedDays: activeElapsedDays,
-    alreadyPaid: breakdownData?.alreadyPaid ?? loan.repaid_amount,
-    platformFeeBps: 100,
-  });
-
-  const effectiveDueAmount = earlyPayoffEnabled && earlyCalc.isEarly
-    ? earlyCalc.adjustedRemainingDue
-    : dueAmount;
-
   const handleRepayOnChain = async (amount: number) => {
+    if (!quote || amount <= 0 || amount > quote.remainingDue || !Number.isFinite(amount)) return;
     setError("");
     setStep("preflight");
 
     try {
       // 1. Fetch preflight to get lender address
       const prefRes = await fetch(
-        `/api/loans/repay/preflight?loanId=${loan.id}`,
+        `/api/loans/repay/preflight?loanId=${loan.id}`, { cache: "no-store" },
       );
       const prefData = await prefRes.json();
       if (!prefRes.ok)
         throw new Error(prefData.error ?? "Failed to fetch repayment details");
+
+      const fresh = readRepaymentQuote(prefData, loan.id);
+      if (quoteChanged(quote, fresh)) {
+        setQuote(fresh);
+        setCustomAmount("");
+        throw new Error("The repayment quote changed. Review the new amounts before signing.");
+      }
 
       const lenderAddress = prefData.lenderAddress;
       const platformWallet = prefData.breakdown.platformWallet;
@@ -315,6 +258,9 @@ export function BorrowerRepayWidget({
       const wallet = await getConnectedWallet();
       setActiveWalletLabel(getWalletProviderLabel(wallet.provider));
       const borrowerAddress = wallet.address;
+      if (prefData.borrowerAddress && borrowerAddress !== prefData.borrowerAddress) {
+        throw new Error("Connect the wallet linked to this borrower account before signing.");
+      }
 
       // 3. Build the Transaction
       setStep("building");
@@ -432,7 +378,11 @@ export function BorrowerRepayWidget({
       });
       setCustomAmount("");
       fetchRepayments();
-      fetchPreflight();
+      if (apiJson.loanStatus === "repaid") {
+        setQuote({ ...fresh, alreadyPaid: fresh.totalDue, remainingDue: 0 });
+      } else {
+        fetchPreflight();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Payment failed");
     } finally {
@@ -446,354 +396,50 @@ export function BorrowerRepayWidget({
   };
 
   const isBusy = step !== "idle";
-  const total = breakdownData?.totalDue ?? loan.principal_amount;
-  const pct =
-    total > 0
-      ? Math.min(100, Math.round((loan.repaid_amount / total) * 100))
-      : 0;
+  if (!quote) {
+    return (
+      <article className="workspace-card workspace-card--full">
+        {successData && <SuccessOverlay data={successData} onClose={handleClose} />}
+        <h2 className="workspace-card-title">Loan #{loan.id.slice(0, 8)}</h2>
+        {quoteError ? (
+          <>
+            <p role="alert">{quoteError}</p>
+            <button type="button" onClick={fetchPreflight}>Refresh quote</button>
+          </>
+        ) : <p role="status">Loading repayment details...</p>}
+      </article>
+    );
+  }
 
+  const effectiveDueAmount = quote.remainingDue;
+  const quarter = quarterPayment(effectiveDueAmount);
+  const pct = effectiveDueAmount === 0 ? 100 : Math.min(99, Math.floor(100 * quote.alreadyPaid / quote.totalDue));
   return (
     <>
-      {successData && (
-        <SuccessOverlay data={successData} onClose={handleClose} />
-      )}
-
+      {successData && <SuccessOverlay data={successData} onClose={handleClose} />}
       <article className="workspace-card workspace-card--full">
-        {/* Header */}
-        <div
-          className="borrower-repay-header"
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "flex-start",
-            marginBottom: "1.25rem",
-          }}
-        >
+        <div className="borrower-repay-header" style={{ display: "flex", justifyContent: "space-between", gap: "1rem", flexWrap: "wrap" }}>
           <div>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-              <h2 className="workspace-card-title" style={{ margin: 0 }}>
-                On-Chain Repayment
-              </h2>
-              {earlyCalc.isEarly && dueAmount > 0 && (
-                <span
-                  style={{
-                    fontSize: "0.72rem",
-                    fontWeight: 800,
-                    color: "var(--primary)",
-                    background: "color-mix(in srgb, var(--primary) 10%, transparent)",
-                    padding: "0.2rem 0.55rem",
-                    borderRadius: "9999px",
-                    border: "1px solid color-mix(in srgb, var(--primary) 25%, transparent)",
-                    textTransform: "uppercase",
-                    letterSpacing: "0.04em",
-                  }}
-                >
-                  ⚡ Early Payoff
-                </span>
-              )}
-            </div>
-            <p
-              style={{
-                margin: "0.25rem 0 0",
-                fontSize: "0.82rem",
-                color: "var(--fg-muted)",
-              }}
-            >
-              Loan #{loan.id.slice(0, 8)} &bull; Due{" "}
-              {loan.due_at ? formatDateUtc(loan.due_at) : "N/A"}
-              {earlyCalc.isEarly && dueAmount > 0 && ` (${earlyCalc.daysRemaining} days remaining)`}
-            </p>
+            <h2 className="workspace-card-title">Loan #{loan.id.slice(0, 8)}</h2>
+            <p className="workspace-card-copy">Due {loan.due_at ? formatDateUtc(loan.due_at) : "date unavailable"}</p>
           </div>
-          <div style={{ textAlign: "right" }}>
-            <span
-              style={{
-                fontSize: "0.82rem",
-                fontWeight: 700,
-                display: "inline-block",
-                color: effectiveDueAmount > 0 ? (earlyPayoffEnabled && earlyCalc.isEarly ? "var(--accent)" : "var(--warning)") : "var(--accent)",
-                background:
-                  effectiveDueAmount > 0
-                    ? (earlyPayoffEnabled && earlyCalc.isEarly ? "color-mix(in srgb, var(--accent) 8%, transparent)" : "color-mix(in srgb, var(--warning) 8%, transparent)")
-                    : "color-mix(in srgb, var(--accent) 8%, transparent)",
-                padding: "0.3rem 0.75rem",
-                borderRadius: "9999px",
-                border: `1px solid ${effectiveDueAmount > 0 ? (earlyPayoffEnabled && earlyCalc.isEarly ? "color-mix(in srgb, var(--accent) 25%, transparent)" : "color-mix(in srgb, var(--warning) 25%, transparent)") : "color-mix(in srgb, var(--accent) 25%, transparent)"}`,
-              }}
-            >
-              {effectiveDueAmount > 0
-                ? `${formatCurrency(effectiveDueAmount)} ${earlyPayoffEnabled && earlyCalc.isEarly ? "early payoff" : "remaining"}`
-                : "Fully Paid ✅"}
-            </span>
-            {dueAmount > 0 && (
-              <button
-                onClick={() => setShowFeeBreakdown(!showFeeBreakdown)}
-                style={{
-                  display: "block",
-                  background: "transparent",
-                  border: "none",
-                  color: "var(--primary)",
-                  fontSize: "0.75rem",
-                  fontWeight: 600,
-                  marginTop: "0.4rem",
-                  marginLeft: "auto",
-                  cursor: "pointer",
-                  textDecoration: "underline",
-                }}
-              >
-                {showFeeBreakdown ? "Hide Breakdown" : "View Breakdown"}
-              </button>
-            )}
+          <div aria-live="polite">
+            <span style={{ color: "var(--fg-muted)", fontSize: "0.85rem" }}>Remaining balance</span>
+            <strong style={{ display: "block", fontSize: "1.25rem" }}>{formatRepayment(effectiveDueAmount)}</strong>
           </div>
         </div>
-
-        {/* ── Early Loan Repayment Banner & Controls ── */}
-        {earlyCalc.isEarly && dueAmount > 0 && (
-          <div
-            className="borrower-early-repay-banner"
-            style={{
-              background: "linear-gradient(135deg, color-mix(in srgb, var(--primary) 6%, transparent), color-mix(in srgb, var(--accent) 6%, transparent))",
-              border: "1px solid color-mix(in srgb, var(--primary) 20%, transparent)",
-              borderRadius: "0.75rem",
-              padding: "1rem 1.15rem",
-              marginBottom: "1.25rem",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "1rem", flexWrap: "wrap" }}>
-              <div>
-                <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
-                  <span style={{ fontSize: "1.1rem" }}>⚡</span>
-                  <strong style={{ fontSize: "0.92rem", color: "var(--fg)" }}>
-                    Early Repayment Interest Adjustment
-                  </strong>
-                </div>
-                <p style={{ margin: "0.3rem 0 0", fontSize: "0.82rem", color: "var(--fg)", lineHeight: 1.4 }}>
-                  Repaying early calculates interest only for the <strong>{activeElapsedDays} active day{activeElapsedDays > 1 ? "s" : ""}</strong> instead of the full {earlyCalc.totalDays}-day term.
-                </p>
-              </div>
-
-              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <button
-                  type="button"
-                  onClick={() => setEarlyPayoffEnabled(!earlyPayoffEnabled)}
-                  style={{
-                    padding: "0.35rem 0.75rem",
-                    borderRadius: "0.45rem",
-                    fontSize: "0.78rem",
-                    fontWeight: 700,
-                    cursor: "pointer",
-                    border: earlyPayoffEnabled ? "1px solid var(--accent)" : "1px solid var(--border)",
-                    background: earlyPayoffEnabled ? "color-mix(in srgb, var(--accent) 12%, transparent)" : "var(--surface)",
-                    color: earlyPayoffEnabled ? "var(--success-soft-fg)" : "var(--fg-muted)",
-                    transition: "all 0.15s ease",
-                  }}
-                >
-                  {earlyPayoffEnabled ? "✓ Adjusted Interest Active" : "Use Standard Term"}
-                </button>
-              </div>
-            </div>
-
-            {/* Savings stats strip */}
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
-                gap: "0.75rem",
-                marginTop: "0.9rem",
-                paddingTop: "0.85rem",
-                borderTop: "1px solid color-mix(in srgb, var(--primary) 12%, transparent)",
-              }}
-            >
-              <div>
-                <span style={{ fontSize: "0.72rem", color: "var(--fg-muted)", textTransform: "uppercase", fontWeight: 600 }}>
-                  Adjusted Interest
-                </span>
-                <p style={{ margin: "0.15rem 0 0", fontWeight: 800, fontSize: "0.95rem", color: "var(--primary)" }}>
-                  {formatCurrency(earlyCalc.adjustedInterest)}
-                </p>
-                <span style={{ fontSize: "0.7rem", color: "var(--fg-subtle)" }}>
-                  vs {formatCurrency(earlyCalc.standardInterest)} full term
-                </span>
-              </div>
-
-              <div>
-                <span style={{ fontSize: "0.72rem", color: "var(--fg-muted)", textTransform: "uppercase", fontWeight: 600 }}>
-                  Interest Saved
-                </span>
-                <p style={{ margin: "0.15rem 0 0", fontWeight: 800, fontSize: "0.95rem", color: "var(--accent)" }}>
-                  +{formatCurrency(earlyCalc.interestSaved)} ({earlyCalc.interestSavedPct}%)
-                </p>
-                <span style={{ fontSize: "0.7rem", color: "var(--accent)" }}>
-                  Instant early discount
-                </span>
-              </div>
-
-              <div>
-                <span style={{ fontSize: "0.72rem", color: "var(--fg-muted)", textTransform: "uppercase", fontWeight: 600 }}>
-                  Early Payoff Amount
-                </span>
-                <p style={{ margin: "0.15rem 0 0", fontWeight: 800, fontSize: "0.95rem", color: "var(--fg)" }}>
-                  {formatCurrency(earlyCalc.adjustedRemainingDue)}
-                </p>
-                <span style={{ fontSize: "0.7rem", color: "var(--fg-subtle)", textDecoration: "line-through" }}>
-                  {formatCurrency(earlyCalc.standardRemainingDue)} full
-                </span>
-              </div>
-            </div>
-
-            {/* Interactive Day Slider / Simulation */}
-            <div style={{ marginTop: "0.9rem", paddingTop: "0.75rem", borderTop: "1px dashed color-mix(in srgb, var(--primary) 15%, transparent)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.35rem" }}>
-                <label style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--fg)" }}>
-                  Simulate Early Repayment Day: <span style={{ color: "var(--primary)" }}>Day {activeElapsedDays} of {earlyCalc.totalDays}</span>
-                </label>
-                {customElapsedDays !== null && (
-                  <button
-                    type="button"
-                    onClick={() => setCustomElapsedDays(null)}
-                    style={{
-                      background: "none",
-                      border: "none",
-                      color: "var(--primary)",
-                      fontSize: "0.72rem",
-                      fontWeight: 600,
-                      cursor: "pointer",
-                      textDecoration: "underline",
-                      padding: 0,
-                    }}
-                  >
-                    Reset to Today (Day {initialElapsed})
-                  </button>
-                )}
-              </div>
-              <input
-                type="range"
-                min="1"
-                max={earlyCalc.totalDays}
-                value={activeElapsedDays}
-                onChange={(e) => setCustomElapsedDays(Number(e.target.value))}
-                style={{
-                  width: "100%",
-                  accentColor: "var(--primary)",
-                  cursor: "pointer",
-                }}
-              />
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.7rem", color: "var(--fg-subtle)", marginTop: "0.2rem" }}>
-                <span>Day 1 (Max Discount)</span>
-                <span>Day {Math.ceil(earlyCalc.totalDays / 2)} (Mid-term)</span>
-                <span>Day {earlyCalc.totalDays} (Maturity)</span>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Fee Breakdown Panel */}
-        {showFeeBreakdown && (
-          <div
-            style={{
-              background: "var(--surface-2)",
-              borderRadius: "0.5rem",
-              padding: "1rem",
-              marginBottom: "1.5rem",
-              border: "1px solid var(--border)",
-              fontSize: "0.8rem",
-              color: "var(--fg)",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                marginBottom: "0.4rem",
-              }}
-            >
-              <span>Principal:</span>
-              <span style={{ fontWeight: 600 }}>
-                {formatCurrency(earlyCalc.principal)}
-              </span>
-            </div>
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                marginBottom: "0.4rem",
-              }}
-            >
-              <span>
-                {earlyPayoffEnabled && earlyCalc.isEarly
-                  ? `Adjusted Interest (${activeElapsedDays} days @ ${((breakdownData?.aprBps ?? 1200) / 100).toFixed(2)}% APR):`
-                  : `Full Term Interest (${earlyCalc.totalDays} days @ ${((breakdownData?.aprBps ?? 1200) / 100).toFixed(2)}% APR):`}
-              </span>
-              <span style={{ fontWeight: 600, color: "var(--warning)" }}>
-                +{formatCurrency(earlyPayoffEnabled && earlyCalc.isEarly ? earlyCalc.adjustedInterest : earlyCalc.standardInterest)}
-              </span>
-            </div>
-            {earlyPayoffEnabled && earlyCalc.isEarly && earlyCalc.interestSaved > 0 && (
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  marginBottom: "0.4rem",
-                  color: "var(--accent)",
-                }}
-              >
-                <span>Early Repayment Savings:</span>
-                <span style={{ fontWeight: 700 }}>
-                  -{formatCurrency(earlyCalc.interestSaved)} ({earlyCalc.interestSavedPct}%)
-                </span>
-              </div>
-            )}
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                marginBottom: "0.4rem",
-              }}
-            >
-              <span>Platform Fee (1%):</span>
-              <span style={{ fontWeight: 600, color: "var(--danger)" }}>
-                +{formatCurrency(earlyCalc.platformFee)}
-              </span>
-            </div>
-            <div
-              style={{
-                borderTop: "1px solid var(--border)",
-                margin: "0.5rem 0",
-                paddingTop: "0.5rem",
-                display: "flex",
-                justifyContent: "space-between",
-                fontWeight: 700,
-                color: "var(--fg)",
-              }}
-            >
-              <span>Total Required:</span>
-              <span>{formatCurrency(earlyPayoffEnabled && earlyCalc.isEarly ? earlyCalc.adjustedTotalDue : earlyCalc.standardTotalDue)}</span>
-            </div>
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                color: "var(--accent)",
-              }}
-            >
-              <span>Already Paid:</span>
-              <span>-{formatCurrency(loan.repaid_amount)}</span>
-            </div>
-            <div
-              style={{
-                borderTop: "1px dashed var(--border)",
-                marginTop: "0.4rem",
-                paddingTop: "0.4rem",
-                display: "flex",
-                justifyContent: "space-between",
-                fontWeight: 800,
-                color: "var(--primary)",
-              }}
-            >
-              <span>Exact Net Amount Owed Today:</span>
-              <span>{formatCurrency(effectiveDueAmount)}</span>
-            </div>
-          </div>
-        )}
+        <details style={{ margin: "1rem 0", padding: "1rem", background: "var(--surface-2)", borderRadius: "0.75rem" }}>
+          <summary style={{ cursor: "pointer", fontWeight: 600 }}>Payment breakdown</summary>
+          <dl style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "0.5rem", fontSize: "0.875rem" }}>
+            <dt>Principal</dt><dd style={{ margin: 0 }}>{formatRepayment(quote.principal)}</dd>
+            <dt>Interest ({quote.aprPct}% APR, {quote.durationDays} days)</dt><dd style={{ margin: 0 }}>{formatRepayment(quote.interest)}</dd>
+            <dt>Platform fee ({quote.platformFeePct}%)</dt><dd style={{ margin: 0 }}>{formatRepayment(quote.platformFee)}</dd>
+            <dt>Total due</dt><dd style={{ margin: 0 }}>{formatRepayment(quote.totalDue)}</dd>
+            <dt>Already paid</dt><dd style={{ margin: 0 }}>{formatRepayment(quote.alreadyPaid)}</dd>
+          </dl>
+          <p className="workspace-card-copy">The balance includes full-term interest. Your wallet shows the network fee separately.</p>
+        </details>
+        {error && <p role="alert" style={{ color: "var(--danger)" }}>{error}</p>}
 
         {/* Progress bar */}
         <div style={{ marginBottom: "1.5rem" }}>
@@ -809,7 +455,7 @@ export function BorrowerRepayWidget({
             <span>
               Repaid:{" "}
               <strong style={{ color: "var(--accent)" }}>
-                {formatCurrency(loan.repaid_amount)}
+                {formatRepayment(quote.alreadyPaid)}
               </strong>
             </span>
             <span style={{ fontWeight: 700 }}>{pct}%</span>
@@ -873,17 +519,11 @@ export function BorrowerRepayWidget({
                   ? step === "connecting"
                     ? `Connecting ${activeWalletLabel}...`
                     : STEP_LABELS[step]
-                  : earlyPayoffEnabled && earlyCalc.isEarly
-                  ? `⚡ Pay Early Payoff — ${formatCurrency(effectiveDueAmount)}`
-                  : `💳 Pay Full — ${formatCurrency(effectiveDueAmount)}`}
+                  : `Pay full balance - ${formatRepayment(effectiveDueAmount)}`}
               </button>
               <button
-                onClick={() =>
-                  handleRepayOnChain(
-                    Math.max(0.01, +(effectiveDueAmount * 0.25).toFixed(2)),
-                  )
-                }
-                disabled={isBusy}
+                onClick={() => handleRepayOnChain(quarter)}
+                disabled={isBusy || quarter === 0}
                 style={{
                   flex: 1,
                   minWidth: "110px",
@@ -898,7 +538,7 @@ export function BorrowerRepayWidget({
                   transition: "border-color 0.2s",
                 }}
               >
-                Pay 25%
+                Pay 25% ({formatRepayment(quarter)})
               </button>
             </div>
 
@@ -909,16 +549,18 @@ export function BorrowerRepayWidget({
             >
               <input
                 type="number"
+                aria-label="Custom repayment amount in XLM"
                 step="0.01"
                 min="0.01"
                 max={effectiveDueAmount}
                 value={customAmount}
                 onChange={(e) => setCustomAmount(e.target.value)}
                 onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                placeholder={`Custom amount (max ${formatCurrency(effectiveDueAmount)})`}
-                disabled={isBusy}
+                placeholder={`Custom amount (max ${formatRepayment(effectiveDueAmount)})`}
+                disabled={isBusy || effectiveDueAmount < 0.01}
                 style={{
                   flex: 1,
+                  minWidth: 0,
                   padding: "0.7rem 0.9rem",
                   border: "2px solid var(--border)",
                   borderRadius: "0.6rem",
@@ -932,9 +574,9 @@ export function BorrowerRepayWidget({
               <button
                 onClick={() => {
                   const n = parseFloat(customAmount);
-                  if (!n || n <= 0 || n > effectiveDueAmount) {
+                  if (!Number.isFinite(n) || n < 0.01 || n > effectiveDueAmount || Number(n.toFixed(2)) !== n) {
                     setError(
-                      `Enter a value between 0.01 and ${formatCurrency(effectiveDueAmount)}`,
+                      `Enter an amount with up to two decimals between 0.01 and ${formatRepayment(effectiveDueAmount)}`,
                     );
                     return;
                   }
@@ -962,21 +604,7 @@ export function BorrowerRepayWidget({
               </button>
             </div>
 
-            {error && (
-              <p
-                style={{
-                  marginTop: "0.75rem",
-                  fontSize: "0.82rem",
-                  color: "var(--danger)",
-                  fontWeight: 600,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "0.35rem",
-                }}
-              >
-                ⚠️ {error}
-              </p>
-            )}
+
           </>
         ) : (
           <div
@@ -1047,7 +675,7 @@ export function BorrowerRepayWidget({
                         color: "var(--accent)",
                       }}
                     >
-                      +{formatCurrency(Number(r.amount))} repaid
+                      +{formatRepayment(Number(r.amount))} repaid
                     </span>
                     <span
                       style={{
