@@ -24,7 +24,7 @@ Install these tools on your machine before cloning the repo.
 
 | Tool | Version | Purpose |
 |---|---|---|
-| **Node.js** | ^20 (LTS) | Next.js frontend & tooling |
+| **Node.js** | 24 (CI) | Next.js frontend & tooling |
 | **npm** | ^10 | Package manager |
 | **Rust** | stable (via `rustup`) | Soroban smart contract compilation |
 | **Soroban CLI** | latest | Contract deployment & interaction |
@@ -337,21 +337,15 @@ npm run lint
 cd contracts && cargo clippy --all-targets -- -D warnings -A clippy::inconsistent_digit_grouping
 ```
 
-### 5.5 Full CI Pipeline (What CI Runs)
+### 5.5 Continuous integration
 
-Our GitHub Actions CI runs these checks on every PR:
+| Workflow | When it runs | Checks |
+|---|---|---|
+| [Application](../.github/workflows/ci.yml) | Pull requests and pushes to main | Node 24, locked dependencies, TypeScript, ESLint, Vitest and a production build |
+| [Soroban](../.github/workflows/contracts.yml) | Changes to contracts or their workflow | Workspace tests and a release build for wasm32v1-none |
 
-| Workflow | What It Does |
-|---|---|
-| `ci.yml` — **Test Soroban Contracts** | `cargo test` + WASM build |
-| `ci.yml` — **Build Next.js** | `tsc --noEmit` → `eslint` → `vitest run` → `next build`; runs `drizzle-kit migrate` and the Vercel production deploy on pushes to `main` |
-| `e2e-playwright.yml` | Playwright end-to-end tests |
-| `keepers.yml` | Every 5 minutes: triggers the liquidation keeper and price oracle (needs `KEEPERS_ENABLED=true` and `KEEPER_BASE_URL` + `CRON_SECRET` secrets) |
-| `db-backup.yml` | Nightly encrypted Postgres dump to S3 |
-| `contract-security.yml` | `cargo clippy` + `cargo audit` |
-| `formal-verification.yml` | proptest + Kani model checking |
-| `coverage.yml` | `cargo tarpaulin` → Codecov upload |
-| `vercel-preview.yml` | Vercel preview deploy + URL comment |
+Neither workflow needs deployment credentials, signs transactions or runs database migrations.
+The [scheduled keepers](liquidation-keeper.md#deployment-issue-259) are a separate opt-in operation.
 
 ---
 
@@ -452,7 +446,7 @@ rustup target add wasm32v1-none
 
 ### Tests are slow
 
-- For Rust tests, `Swatinem/rust-cache` in CI caches dependencies. Locally, `cargo test` reuses the build cache automatically.
+- For local Rust tests, `cargo test` reuses the build cache automatically.
 - For vitest, run `npx vitest --changed` to only test changed files.
 
 ### Husky commit-msg hook is not running

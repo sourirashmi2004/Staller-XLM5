@@ -184,11 +184,9 @@ kani kani_proofs/fees.rs
 
 ### CI Integration
 
-Verification runs automatically in CI via `.github/workflows/formal-verification.yml`:
-- Triggers on PRs and pushes to main/dev that change `contracts/lending/**`
-- Runs property-based tests
-- Runs Kani model checking (when Kani is available in the CI environment)
-- Failures block the merge pipeline
+[Soroban checks](../.github/workflows/contracts.yml) run the workspace tests,
+including the lending property tests, on contract changes. Run Kani separately
+using the instructions above. Passing the workflow does not certify the contracts.
 
 ## File Structure
 
@@ -208,6 +206,6 @@ contracts/lending/
     test.rs             # Existing unit tests (unchanged)
   Cargo.toml            # Added proptest dev-dependency
 .github/workflows/
-  formal-verification.yml   # CI workflow
+  contracts.yml             # Workspace tests and WASM build
 docs/formal-verification.md  # This file
 ```

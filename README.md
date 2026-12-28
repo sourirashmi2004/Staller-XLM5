@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/sourirashmi2004/Staller-XLM5/actions/workflows/ci.yml"><img src="https://github.com/sourirashmi2004/Staller-XLM5/actions/workflows/ci.yml/badge.svg" alt="Application checks" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license" /></a>
   <img src="https://img.shields.io/badge/Next.js-16-000?logo=next.js" alt="Next.js 16" />
   <img src="https://img.shields.io/badge/Soroban-Rust-orange?logo=rust" alt="Soroban / Rust" />
@@ -93,7 +94,7 @@ flowchart LR
 
     subgraph Automation["Automation"]
         CRON["Vercel cron (daily)<br/>payment-due · defaults · scoring · liquidation · oracle"]
-        KEEP["GitHub Actions keepers (5 min)"]
+        KEEP["Optional GitHub Actions keepers (5 min)"]
     end
 
     subgraph Chain["Stellar Soroban (testnet)"]
@@ -139,7 +140,7 @@ See [docs/](docs/) for detailed design notes on each subsystem.
 | Auth | Sign-In with Stellar (SEP-10) → signed HttpOnly session cookie (`jose`) |
 | Blockchain | Stellar testnet, Soroban RPC, Horizon; `@stellar/stellar-sdk`, `@creit.tech/stellar-wallets-kit` |
 | Smart contracts | Rust / Soroban SDK, Cargo workspace in [`contracts/`](contracts/) |
-| Infra | Vercel (app + daily cron), GitHub Actions (CI, keepers, backups), Upstash Redis (rate limits, optional), Resend (email, optional) |
+| Infra | Vercel (app + daily cron), GitHub Actions (CI and opt-in keepers), Upstash Redis (rate limits, optional), Resend (email, optional) |
 
 ---
 
@@ -182,7 +183,7 @@ The full walkthrough — Rust/Soroban toolchain, building and deploying contract
 
 ## Smart contracts
 
-All contracts live in the [`contracts/`](contracts/) Cargo workspace and are tested, linted (`clippy -D warnings`) and built to WASM in CI.
+The [Soroban workflow](.github/workflows/contracts.yml) tests and builds the [Cargo workspace](contracts/) for WASM when contracts change. Run Clippy locally as described in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 | Contract | Purpose | Frontend wiring |
 |---|---|---|
