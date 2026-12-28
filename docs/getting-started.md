@@ -346,7 +346,7 @@ Our GitHub Actions CI runs these checks on every PR:
 | `ci.yml` — **Test Soroban Contracts** | `cargo test` + WASM build |
 | `ci.yml` — **Build Next.js** | `tsc --noEmit` → `eslint` → `vitest run` → `next build`; runs `drizzle-kit migrate` and the Vercel production deploy on pushes to `main` |
 | `e2e-playwright.yml` | Playwright end-to-end tests |
-| `keepers.yml` | Every 5 minutes: triggers the liquidation keeper and price oracle (needs `KEEPER_BASE_URL` + `CRON_SECRET` secrets) |
+| `keepers.yml` | Every 5 minutes: triggers the liquidation keeper and price oracle (needs `KEEPERS_ENABLED=true` and `KEEPER_BASE_URL` + `CRON_SECRET` secrets) |
 | `db-backup.yml` | Nightly encrypted Postgres dump to S3 |
 | `contract-security.yml` | `cargo clippy` + `cargo audit` |
 | `formal-verification.yml` | proptest + Kani model checking |

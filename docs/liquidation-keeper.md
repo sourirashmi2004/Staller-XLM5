@@ -41,11 +41,13 @@ individually error-handled — one bad loan never aborts the run — matching th
 
 Three ways to run the keeper as a background worker:
 
-1. **GitHub Actions (default deployment).**
+1. **GitHub Actions (opt-in).**
    [`.github/workflows/keepers.yml`](../.github/workflows/keepers.yml) calls
-   `POST /api/cron/liquidation` every 5 minutes. Set the `KEEPER_BASE_URL` and
-   `CRON_SECRET` repository secrets to enable it; without them the workflow is a
-   no-op. The route
+   `POST /api/cron/liquidation` every 5 minutes. Set the repository secrets `KEEPER_BASE_URL`
+   (HTTPS origin only, e.g. `https://example.org`) and `CRON_SECRET` (matching the
+   server). Verify the target network and signer before setting the repository
+   variable `KEEPERS_ENABLED=true`. This enables both jobs and can trigger real
+   liquidations. Incomplete or aborted runs fail without automatic retries. The route
    ([`app/api/cron/liquidation/route.ts`](../app/api/cron/liquidation/route.ts))
    authenticates the caller with `Bearer ${CRON_SECRET}` (same scheme as the
    `payment-due` / `default-management` crons), loads the keeper config from env,

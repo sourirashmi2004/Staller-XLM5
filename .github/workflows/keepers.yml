@@ -1,0 +1,49 @@
+name: Scheduled keepers
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+
+permissions: {}
+
+jobs:
+  invoke:
+    if: vars.KEEPERS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        path: [/api/cron/liquidation, /api/cron/price-oracle]
+    concurrency:
+      group: keeper-${{ matrix.path }}
+      cancel-in-progress: false
+    steps:
+      - name: Run keeper
+        env:
+          BASE_URL: ${{ secrets.KEEPER_BASE_URL }}
+          TOKEN: ${{ secrets.CRON_SECRET }}
+          ROUTE: ${{ matrix.path }}
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          const { BASE_URL, TOKEN, ROUTE } = process.env;
+          try {
+            const url = new URL(BASE_URL);
+            if (url.protocol !== "https:" || url.origin !== BASE_URL.replace(/\/$/, "") || !TOKEN) {
+              throw new Error();
+            }
+            const response = await fetch(new URL(ROUTE, url), {
+              method: "POST",
+              headers: { Authorization: "Bearer " + TOKEN },
+              redirect: "error",
+              signal: AbortSignal.timeout(295000),
+            });
+            if (!response.ok) throw new Error();
+            const result = await response.json();
+            if (result.ok !== true || result.aborted || result.failed !== 0) throw new Error();
+          } catch {
+            console.error("Keeper did not complete successfully. Check configuration and server logs.");
+            process.exitCode = 1;
+          }
+          NODE

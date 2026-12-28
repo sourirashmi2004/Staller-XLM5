@@ -14,6 +14,7 @@
     "verify:onchain": "tsx scripts/verify-onchain-lifecycle.ts",
     "oracle:post": "node scripts/oracle-post-credit-score.mjs",
     "liquidation:keeper": "tsx scripts/liquidation-keeper.ts",
+    "liquidation:keeper:service": "tsx scripts/liquidation-keeper.ts --interval=60",
     "price:oracle": "tsx scripts/price-oracle-keeper.ts",
     "price:oracle:once": "tsx scripts/price-oracle-keeper.ts --once",
     "price:oracle:dry": "tsx scripts/price-oracle-keeper.ts --dry-run",

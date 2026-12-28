@@ -66,11 +66,10 @@ npm run price:oracle -- --interval=15
 
 Run it under Docker, systemd or PM2 on any always-on host.
 
-`/api/cron/price-oracle` is also triggered every 5 minutes by
-`.github/workflows/keepers.yml` (and once a day by `vercel.json`) as a
-**safety net** — if the long-lived keeper dies, prices still refresh every few
-minutes rather than going completely stale. It is not a substitute for the
-keeper. Note that each cron invocation starts with empty state, so its
+The opt-in [keeper workflow](liquidation-keeper.md#deployment-issue-259) schedules
+`/api/cron/price-oracle` every five minutes. Vercel also schedules it daily.
+The route uses a dry-run publisher, so it checks price sources without updating
+on-chain prices. Each cron invocation starts with empty state, so its
 in-memory cache fallback is unavailable and it falls straight through to TWAP.
 
 The loop subtracts the time already spent on work before sleeping, so a slow

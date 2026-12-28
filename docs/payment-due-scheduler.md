@@ -50,7 +50,7 @@ the other daily jobs (default management, reputation scoring, liquidation,
 price oracle). Vercel's Hobby plan only allows daily crons, which is why the
 time-sensitive liquidation keeper and price oracle are additionally driven every
 5 minutes by the [`keepers.yml`](../.github/workflows/keepers.yml) GitHub
-Actions workflow (requires the `KEEPER_BASE_URL` and `CRON_SECRET` repository
+Actions workflow (requires the `KEEPERS_ENABLED=true` variable and the `KEEPER_BASE_URL` and `CRON_SECRET` repository
 secrets).
 
 **Manual trigger:**
