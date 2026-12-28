@@ -1,0 +1,40 @@
+name: Improvement proposal
+description: Define one change that a contributor can implement and verify.
+title: "[Proposal] "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Who needs this change?
+      description: Describe the current limitation and a specific user or developer scenario.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: Identify the relevant page, route, or contract. List what should change and what to leave alone.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: List observable outcomes a reviewer can verify, including a boundary or failure case.
+      placeholder: |
+        - [ ] When ...
+        - [ ] If the service is unavailable ...
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification plan
+      description: Suggest local test commands or a manual walkthrough using test data. Do not share credentials.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Starting points
+      description: Link related code, tests, documentation, or prior discussions.

@@ -19,8 +19,8 @@
 </p>
 
 <p align="center">
-  <a href="https://trustlendborrow.vercel.app/"><strong>Live demo</strong></a> ·
-  <a href="https://youtu.be/V-SQxunQLow">Extended walkthrough</a> ·
+  <a href="https://trustlendborrow.vercel.app/"><strong>Upstream demo</strong></a> ·
+  <a href="https://youtu.be/V-SQxunQLow">Upstream walkthrough</a> ·
   <a href="docs/getting-started.md">Getting started</a> ·
   <a href="docs/roadmap.md">Roadmap</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
@@ -39,6 +39,21 @@ Steller-XLM is an open-source lending app on **Stellar Testnet**. Borrowers can 
 [**Watch the 60-second product tour**](docs/media/steller-xlm.mp4) · [Video transcript](docs/media/steller-xlm.md) · [How the film was made](film/NOTE.md)
 
 The tour follows Maya’s request for **500 XLM over 60 days**. The screens use fictional accounts and illustrative balances. Use test assets to explore the demo. Projected returns are estimates, and loan eligibility and collateral requirements depend on the product and its configuration.
+
+### About this version
+
+This repository builds on [TrustLend](https://github.com/thisisouvik/trustlend-stellar).
+The demo and walkthrough above are upstream references. To try the changes here,
+run this checkout locally on testnet. This version adds deterministic [multi-lender
+payouts](lib/loans/funding.ts), [repayment quote checks](lib/loans/repayment-quote.ts)
+and [loan-specific repayment links](app/dashboard/borrower/repay/page.tsx).
+
+To verify these changes without a wallet or database, use Node 24 and run:
+
+```bash
+npm ci
+npm test -- __tests__/lib/loan-funding.test.ts __tests__/lib/repayment-quote.test.ts __tests__/app/borrower-repay-page.test.ts
+```
 
 ### Borrow with a Stellar wallet
 
@@ -152,7 +167,7 @@ To run the application and its supporting services on a single host, see the
 ```bash
 git clone https://github.com/sourirashmi2004/Staller-XLM5.git
 cd Staller-XLM5
-npm install
+npm ci
 cp .env.example .env.local   # fill in DATABASE_URL, SESSION_SECRET, SIWS_SERVER_SECRET
 npm run db:migrate           # export a direct DATABASE_URL in your shell first
 npm run dev                  # http://localhost:3000
@@ -171,7 +186,7 @@ The full walkthrough — Rust/Soroban toolchain, building and deploying contract
 |---|---|
 | `npm run dev` / `npm run build` | Loopback-only Next.js dev server / production build |
 | `npm run dev:lan` | Explicitly expose the dev server to the local network for device testing |
-| `npm test` · `npm run test:coverage` | Vitest unit tests (660+) |
+| `npm test` · `npm run test:coverage` | Vitest unit tests |
 | `npm run test:e2e` | Playwright end-to-end tests |
 | `npm run lint` · `npx tsc --noEmit` | ESLint / type check |
 | `npm run db:generate` · `npm run db:migrate` · `npm run db:studio` | Drizzle migrations & browser UI |

@@ -98,10 +98,10 @@ git remote add upstream https://github.com/sourirashmi2004/Staller-XLM5.git
 ### 3.1 Install Node Dependencies
 
 ```bash
-npm install
+npm ci
 ```
 
-This installs all frontend dependencies listed in `package.json` (React 19, Next.js 16, Tailwind CSS 4, Drizzle ORM, Stellar SDK, etc.). The install also triggers Husky's `prepare` script which activates the commit-msg hook for conventional commit enforcement.
+This installs dependencies from the lockfile. You can run `npm test` before configuring any credentials.
 
 ### 3.2 Configure Environment Variables
 
@@ -381,7 +381,7 @@ Valid types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`
 
 Valid scopes include: `lending`, `escrow`, `governance`, `frontend`, `ci`, `db`, `auth`, `kyc`, etc.
 
-> The Husky commit-msg hook enforces this. Invalid commits will be rejected.
+Check your message with `echo "fix(dashboard): preserve the selected loan" | npx commitlint`.
 
 ### Creating a Pull Request
 
@@ -426,14 +426,11 @@ Make sure the `wasm32v1-none` target is installed:
 rustup target add wasm32v1-none
 ```
 
-### `npm install` fails
+### `npm ci` fails
 
-- Delete `node_modules` and `package-lock.json`, then retry:
-  ```bash
-  rm -rf node_modules package-lock.json
-  npm install
-  ```
-- Ensure your Node.js version is >= 20.
+Use Node 24 and run the command from the repository root so npm picks up
+`.npmrc`. If the manifest and lockfile differ, check the dependency changes
+before regenerating the lockfile.
 
 ### Dashboards are empty / sign-in fails
 
@@ -448,16 +445,6 @@ rustup target add wasm32v1-none
 
 - For local Rust tests, `cargo test` reuses the build cache automatically.
 - For vitest, run `npx vitest --changed` to only test changed files.
-
-### Husky commit-msg hook is not running
-
-Ensure husky is installed:
-
-```bash
-npx husky init
-```
-
-This recreates the `.husky/_/` directory and ensures hooks are activated. The `npm install` command runs `husky` automatically via the `prepare` script.
 
 ---
 

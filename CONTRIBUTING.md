@@ -7,15 +7,18 @@ tests) see [docs/getting-started.md](docs/getting-started.md).
 
 ## Ways to contribute
 
-- **Report bugs** or **request features** through
-  [GitHub Issues](https://github.com/sourirashmi2004/Staller-XLM5/issues) using
-  the provided templates. For anything security-related, follow
+- [Report a bug](https://github.com/sourirashmi2004/Staller-XLM5/issues/new?template=bug.yml) or
+  [propose an improvement](https://github.com/sourirashmi2004/Staller-XLM5/issues/new?template=proposal.yml). For anything security-related, follow
   [SECURITY.md](SECURITY.md) instead of opening a public issue.
 - **Improve documentation** — everything under [`docs/`](docs/) and the README.
 - **Write code** — frontend (Next.js / React), backend routes, or Soroban
   contracts in [`contracts/`](contracts/). Issues labelled `good first issue`
   are a good starting point, and the "contract only" crates listed in the README
   still need frontend wiring.
+
+Use testnet assets and fictional data in public examples. Include a reproducible
+case, the expected result and a way to verify the fix. For a larger proposal,
+describe one reviewable change and its acceptance criteria.
 
 Before starting on a larger change, open an issue (or comment on an existing
 one) so we can agree on the approach first.
@@ -27,7 +30,7 @@ git clone https://github.com/<your-username>/Staller-XLM5.git
 cd Staller-XLM5
 git remote add upstream https://github.com/sourirashmi2004/Staller-XLM5.git
 
-npm install                      # also installs the Husky commit hook
+npm ci                           # Node 24, using package-lock.json
 cp .env.example .env.local       # set DATABASE_URL, SESSION_SECRET, SIWS_SERVER_SECRET
 npm run db:migrate               # apply Drizzle migrations to your Neon database
 npm run dev                      # http://localhost:3000
@@ -51,8 +54,8 @@ Rebase onto `main` (rather than merging) when you need to pick up changes.
 
 ## Commit messages
 
-Commits must follow [Conventional Commits](https://www.conventionalcommits.org/);
-a `commit-msg` hook runs commitlint and rejects anything that doesn't match.
+Commits must follow [Conventional Commits](https://www.conventionalcommits.org/).
+Check a proposed subject with `echo "fix(dashboard): preserve the selected loan" | npx commitlint`.
 
 ```
 <type>(<scope>): <short summary>
@@ -75,7 +78,7 @@ The complete rule set lives in [`commitlint.config.ts`](commitlint.config.ts).
 
 ## Before opening a pull request
 
-Run the same checks CI runs:
+Run the application checks locally. For contract changes, also run the Rust checks below.
 
 ```bash
 npx tsc --noEmit          # type check
@@ -110,8 +113,8 @@ A few conventions to keep in mind:
 ## Pull requests
 
 1. Push your branch to your fork and open a PR against `main`.
-2. Fill in the PR template: what changed, why, how it was tested, and
-   screenshots for UI changes.
+2. Use the [PR template](.github/pull_request_template.md) to explain the change,
+   its purpose and the tests you ran. Add screenshots for UI changes.
 3. Keep PRs focused. Unrelated refactors are easier to review as separate PRs.
 4. CI must pass. A maintainer will review; please respond to feedback in the
    same PR rather than opening a new one.
