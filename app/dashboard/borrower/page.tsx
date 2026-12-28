@@ -17,7 +17,7 @@ import { buildStellarTxVerificationUrl, extractPossibleTxHash, isLikelyTxHash } 
 import { BorrowerRepayWidget } from "@/components/dashboard/borrower/BorrowerRepayWidget";
 import { WithdrawToFiatButton } from "@/components/dashboard/WithdrawToFiatButton";
 import { borrowerNavLinks } from "@/lib/dashboard/borrower-links";
-import { getFundingProgress } from "@/lib/loans/funding";
+import { effectiveLoanStatus, isRepayableStatus } from "@/lib/loans/funding";
 import { HealthFactorGauge } from "@/components/dashboard/borrower/HealthFactorGauge";
 import {
   ASSUMED_COLLATERAL_RATIO,
@@ -72,12 +72,7 @@ export default async function BorrowerDashboardPage() {
   }
 
   const normalizedLoans = loans.map((loan) => {
-    const status = String(loan.status ?? "requested");
-    // Only a fully funded request counts as "funded" — a partially filled loan
-    // is still collecting contributions and has not activated (Issue #269).
-    const progress = getFundingProgress(loan.principal_amount, loan.funded_amount);
-    const effectiveStatus =
-      status === "requested" && progress.isFullyFunded ? "funded" : status;
+    const effectiveStatus = effectiveLoanStatus(loan.status, loan.principal_amount, loan.funded_amount);
 
     // Extract rate model from metadata, default to fixed for backward compatibility
     let rateModel = "fixed";
@@ -104,9 +99,8 @@ export default async function BorrowerDashboardPage() {
   const canApplyLoan = profileComplete && isKycVerified;
   const profileNeedsAttention = !canApplyLoan;
 
-  const REPAYABLE_STATUSES = ["active", "funded", "approved"];
-  const activeLoans  = normalizedLoans.filter((l) => REPAYABLE_STATUSES.includes(String(l.effectiveStatus)));
-  const pendingLoans = normalizedLoans.filter((l) => String(l.effectiveStatus) === "requested");
+  const activeLoans  = normalizedLoans.filter((l) => isRepayableStatus(l.effectiveStatus));
+  const pendingLoans = normalizedLoans.filter((l) => ["requested", "approved"].includes(l.effectiveStatus));
   const inLoansXlm   = activeLoans.reduce((sum, l) => sum + Math.max(0, Number(l.principal_amount ?? 0) - Number(l.repaid_amount ?? 0)), 0);
   const pendingXlm   = pendingLoans.reduce((sum, l) => sum + Number(l.principal_amount ?? 0), 0);
 
@@ -269,7 +263,7 @@ export default async function BorrowerDashboardPage() {
                     const loanId = String(loan.id);
                     const txHash = loanTxMap[loanId] ?? "";
                     const hasTx  = isLikelyTxHash(txHash);
-                    const isRepayable = ["active", "funded", "approved"].includes(status);
+                    const isRepayable = isRepayableStatus(status);
                     return (
                       <tr key={loanId} style={{ borderBottom: "1px solid var(--surface-2)" }}>
                         <td style={{ padding: "0.75rem", fontFamily: "monospace", fontSize: "0.8rem", color: "var(--fg-muted)" }}>{loanId.slice(0, 8)}</td>

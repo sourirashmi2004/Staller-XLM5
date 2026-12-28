@@ -6,7 +6,7 @@ import { borrowerNavLinks } from "@/lib/dashboard/borrower-links";
 import { getDb } from "@/lib/db/client";
 import { getBorrowerLoans, getProfile } from "@/lib/db/queries";
 import { formatCurrency, formatDateUtc } from "@/lib/utils/formatting";
-import { getFundingProgress } from "@/lib/loans/funding";
+import { effectiveLoanStatus, getFundingProgress, isRepayableStatus } from "@/lib/loans/funding";
 
 export default async function BorrowerLoansPage() {
   const { user } = await requireAuthenticatedUser("borrower");
@@ -19,10 +19,8 @@ export default async function BorrowerLoansPage() {
   // A request is only "funded" once contributions cover the full principal —
   // a partially filled loan stays "requested" and is NOT repayable yet.
   const normalizedLoans = loans.map((loan) => {
-    const status = String(loan.status ?? "requested");
     const progress = getFundingProgress(loan.principal_amount, loan.funded_amount);
-    const effectiveStatus =
-      (status === "requested" || status === "approved") && progress.isFullyFunded ? "funded" : status;
+    const effectiveStatus = effectiveLoanStatus(loan.status, loan.principal_amount, loan.funded_amount);
 
     return {
       id: loan.id,
@@ -39,7 +37,7 @@ export default async function BorrowerLoansPage() {
   const canApplyLoan  = isKycVerified;
   const maxLoanAmount = canApplyLoan ? metrics.availableCredit : 0;
 
-  const activeLoans = normalizedLoans.filter((loan) => ["active", "funded"].includes(loan.status));
+  const activeLoans = normalizedLoans.filter((loan) => isRepayableStatus(loan.status));
 
   return (
     <WorkspaceFrame

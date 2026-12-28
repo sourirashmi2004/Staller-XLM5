@@ -66,6 +66,23 @@ export function getFundingProgress(
   };
 }
 
+/**
+ * Older approved loans may already be fully funded. Approval alone is
+ * insufficient, and an unapproved request must wait for activation.
+ */
+export function effectiveLoanStatus(
+  status: string,
+  principal: number | string,
+  funded: number | string,
+): string {
+  return status === "approved" && toSafeNumber(principal) > 0 &&
+    toSafeNumber(funded) >= toSafeNumber(principal) ? "funded" : status;
+}
+
+export function isRepayableStatus(status: string) {
+  return status === "funded" || status === "active";
+}
+
 /** Percentage rounded for display — whole numbers, e.g. `50%`. */
 export function formatFundingPercent(percent: number): string {
   const bounded = Math.min(100, Math.max(0, percent));

@@ -34,6 +34,7 @@ vi.mock("@/lib/db/client", () => ({
   getPooledDb: () => mockGetDb(),
 }));
 
+import { GET as preflight } from "@/app/api/loans/repay/preflight/route";
 import { POST } from "@/app/api/loans/repay/route";
 
 function request(body: Record<string, unknown>) {
@@ -70,6 +71,30 @@ describe("POST /api/loans/repay — payment verification", () => {
   });
   afterEach(() => {
     delete process.env.PLATFORM_FEE_WALLET;
+  });
+
+  it.each(["requested", "approved", "cancelled"])("blocks %s loans awaiting funding or closed before funding", async (status) => {
+    const db = createFakeDb();
+    const partial = { ...loanRow, status, fundedAmount: "40", createdAt: new Date() };
+    db.queue([partial]).queue([partial]);
+    mockGetDb.mockReturnValue(db);
+    const quote = await preflight(new NextRequest("http://localhost/api/loans/repay/preflight?loanId=" + LOAN_ID));
+    expect(quote.status).toBe(400);
+    const res = await POST(request({ loanId: LOAN_ID, amount: 10, txHash: HASH, borrowerAddress: BORROWER }));
+    expect(res.status).toBe(400);
+    expect(mockLenders).not.toHaveBeenCalled();
+    expect(mockVerify).not.toHaveBeenCalled();
+  });
+
+  it("rechecks eligibility under the row lock before recording a payment", async () => {
+    const db = createFakeDb();
+    db.queue([loanRow]).queue([]).queue([{ ...loanRow, status: "cancelled" }]);
+    mockGetDb.mockReturnValue(db);
+    mockVerify.mockResolvedValue({ ok: true, source: BORROWER, totalNative: 10 });
+    const res = await POST(request({ loanId: LOAN_ID, amount: 10, txHash: HASH, borrowerAddress: BORROWER }));
+    expect(res.status).toBe(409);
+    expect(db.calls.some((c) => c.method === "insert")).toBe(false);
+    expect(mockRecord).not.toHaveBeenCalled();
   });
 
   it("rejects an unverifiable payment before any repayment row is written", async () => {
@@ -158,13 +183,12 @@ describe("POST /api/loans/repay — payment verification", () => {
     );
   });
 
-  it("refuses when no lender wallet is known for the loan", async () => {
+  it("refuses when only a platform wallet is known for the loan", async () => {
     const db = createFakeDb();
     db.queue([loanRow]);
     db.queue([]);
     mockGetDb.mockReturnValue(db);
     mockLenders.mockResolvedValue([]);
-    delete process.env.PLATFORM_FEE_WALLET;
 
     const res = await POST(request({ loanId: LOAN_ID, amount: 50, txHash: HASH, borrowerAddress: BORROWER }));
     expect(res.status).toBe(409);

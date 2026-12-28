@@ -5,7 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { loans } from "@/lib/db/schema";
 import { getLoanLenders } from "@/lib/loans/lenders";
-import { MAX_LENDERS_PER_REPAYMENT } from "@/lib/loans/funding";
+import { effectiveLoanStatus, isRepayableStatus, MAX_LENDERS_PER_REPAYMENT } from "@/lib/loans/funding";
 import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { calculateEarlyRepayment, getElapsedDays } from "@/lib/dashboard/interest-rates";
 import { getPlatformFeeBps, resolveLoanFeeBps } from "@/lib/platform/settings";
@@ -35,6 +35,7 @@ export async function GET(request: NextRequest) {
         id: loans.id,
         status: loans.status,
         principalAmount: loans.principalAmount,
+        fundedAmount: loans.fundedAmount,
         repaidAmount: loans.repaidAmount,
         aprBps: loans.aprBps,
         durationDays: loans.durationDays,
@@ -47,7 +48,7 @@ export async function GET(request: NextRequest) {
 
     if (!loanRow) return NextResponse.json({ error: "Loan not found" }, { status: 404 });
     const loan = {
-      status: loanRow.status,
+      status: effectiveLoanStatus(loanRow.status, loanRow.principalAmount, loanRow.fundedAmount),
       principal_amount: Number(loanRow.principalAmount),
       repaid_amount: Number(loanRow.repaidAmount),
       apr_bps: loanRow.aprBps,
@@ -56,8 +57,7 @@ export async function GET(request: NextRequest) {
       metadata: loanRow.metadata,
     };
 
-    const repayableStatuses = ["active", "funded", "approved"];
-    if (!repayableStatuses.includes(String(loan.status))) {
+    if (!isRepayableStatus(loan.status)) {
       return NextResponse.json({ error: "Loan is not in a repayable state" }, { status: 400 });
     }
 

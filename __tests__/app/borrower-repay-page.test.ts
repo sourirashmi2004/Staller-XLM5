@@ -64,6 +64,13 @@ describe("Borrower repayment links", () => {
     expect(await render(other.id)).not.toContain("pay:");
   });
 
+  it("waits for approved loans to be fully funded before showing repayment", async () => {
+    recent.mockResolvedValue([{ ...active, status: "approved", funded_amount: "40" }]);
+    expect(await render(active.id)).not.toContain("pay:");
+    recent.mockResolvedValue([{ ...active, status: "approved" }]);
+    expect(await render(active.id)).toContain("pay:" + active.id);
+  });
+
   it("links each funded loan from the application page to the wallet flow", async () => {
     recent.mockResolvedValue([
       active, { ...other, status: "funded" },

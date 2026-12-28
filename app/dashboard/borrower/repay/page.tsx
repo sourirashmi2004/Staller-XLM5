@@ -8,7 +8,7 @@ import { isUuid } from "@/lib/http/request-validation";
 import { getBorrowerLoanById, getBorrowerLoans, getProfile } from "@/lib/db/queries";
 import { Badge } from "@/components/ui/Badge";
 import { formatCurrency, formatDateUtc } from "@/lib/utils/formatting";
-import { getFundingProgress } from "@/lib/loans/funding";
+import { effectiveLoanStatus, isRepayableStatus } from "@/lib/loans/funding";
 
 export default async function BorrowerRepayPage({
   searchParams,
@@ -34,22 +34,18 @@ export default async function BorrowerRepayPage({
   // A loan is only repayable once lenders have covered the full principal —
   // a partially filled request is not yet active (Issue #269).
   const normalizedLoans = loans.map((loan) => {
-    const status = String(loan.status ?? "requested");
-    const progress = getFundingProgress(loan.principal_amount, loan.funded_amount);
-    const effectiveStatus =
-      status === "requested" && progress.isFullyFunded ? "funded" : status;
+    const effectiveStatus = effectiveLoanStatus(loan.status, loan.principal_amount, loan.funded_amount);
 
     return { ...loan, status: effectiveStatus };
   });
 
   // Repayable = any loan that has been funded/disbursed (not yet repaid or defaulted)
   // Statuses: "funded" (just funded by lender), "active" (repayment in progress)
-  const REPAYABLE_STATUSES = ["active", "funded", "approved"];
-  const repayableLoans = normalizedLoans.filter((l) => REPAYABLE_STATUSES.includes(String(l.status)));
+  const repayableLoans = normalizedLoans.filter((l) => isRepayableStatus(l.status));
   const repayableLoan = explicitTarget
     ? repayableLoans.find((loan) => loan.id === targetLoanId) ?? null
     : repayableLoans[0] ?? null;
-  const pendingLoans = normalizedLoans.filter((l) => String(l.status) === "requested");
+  const pendingLoans = normalizedLoans.filter((l) => ["requested", "approved"].includes(l.status));
 
   return (
     <WorkspaceFrame
@@ -76,8 +72,8 @@ export default async function BorrowerRepayPage({
             <div style={{ fontSize: "2rem", marginBottom: "0.75rem" }}>✅</div>
             <h2 className="workspace-card-title">No Active Loans</h2>
             <p className="workspace-card-copy" style={{ marginTop: "0.4rem" }}>
-              {loans.some((l) => ["requested"].includes(String(l.status)))
-                ? "Your loan request is pending lender funding. Repayment will be available once a lender funds it."
+              {pendingLoans.length > 0
+                ? "Your loan request is pending lender funding. Repayment becomes available when the loan is fully funded and activated."
                 : "You have no loans to repay. Apply for a new loan using the 'Apply for Loan' section."}
             </p>
             <a href="/dashboard/borrower/loans" style={{ display: "inline-block", marginTop: "1rem", padding: "0.6rem 1.5rem", background: "var(--primary)", color: "var(--primary-fg)", borderRadius: "0.5rem", fontSize: "0.875rem", fontWeight: 700, textDecoration: "none" }}>
@@ -151,7 +147,7 @@ export default async function BorrowerRepayPage({
                     </thead>
                     <tbody>
                       {normalizedLoans.map((loan) => {
-                        const isLoanRepayable = REPAYABLE_STATUSES.includes(String(loan.status));
+                        const isLoanRepayable = isRepayableStatus(loan.status);
                         return (
                           <tr key={String(loan.id)} style={{ borderBottom: "1px solid var(--surface-2)" }}>
                             <td style={{ padding: "0.75rem", fontFamily: "monospace", fontSize: "0.8rem", color: "var(--fg-muted)" }}>{String(loan.id).slice(0, 8)}</td>
@@ -233,7 +229,7 @@ export default async function BorrowerRepayPage({
                   </div>
                   <div style={{ textAlign: "right" }}>
                     <p style={{ margin: 0, fontWeight: 800, color: "var(--primary)" }}>{formatCurrency(Number(loan.principal_amount ?? 0))}</p>
-                    <p style={{ fontSize: "0.75rem", color: "var(--warning)", fontWeight: 700, margin: "0.15rem 0 0" }}>REQUESTED</p>
+                    <p style={{ fontSize: "0.75rem", color: "var(--warning)", fontWeight: 700, margin: "0.15rem 0 0" }}>AWAITING FUNDING</p>
                   </div>
                 </div>
               ))}

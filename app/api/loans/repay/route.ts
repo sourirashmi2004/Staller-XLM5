@@ -5,7 +5,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { getDb, getPooledDb } from "@/lib/db/client";
 import { ledgerTransactions, loanRepayments, loans, profiles, reputationEvents } from "@/lib/db/schema";
 import { getLoanLenders } from "@/lib/loans/lenders";
-import { splitRepaymentAcrossLenders } from "@/lib/loans/funding";
+import { effectiveLoanStatus, isRepayableStatus, splitRepaymentAcrossLenders } from "@/lib/loans/funding";
 import { recordRepaymentOnchain } from "@/lib/loans/onchain";
 import { getPlatformFeeBps, resolveLoanFeeBps } from "@/lib/platform/settings";
 import { PAYMENT_MEMO, verifyPaymentTransaction } from "@/lib/stellar/verify-payment";
@@ -60,6 +60,7 @@ export async function POST(request: NextRequest) {
         status: loans.status,
         repaidAmount: loans.repaidAmount,
         principalAmount: loans.principalAmount,
+        fundedAmount: loans.fundedAmount,
         aprBps: loans.aprBps,
         durationDays: loans.durationDays,
         metadata: loans.metadata,
@@ -73,7 +74,7 @@ export async function POST(request: NextRequest) {
     if (!loanRow) return NextResponse.json({ error: "Loan not found" }, { status: 404 });
     const loan = {
       id: loanRow.id,
-      status: loanRow.status as string,
+      status: effectiveLoanStatus(loanRow.status, loanRow.principalAmount, loanRow.fundedAmount),
       repaid_amount: Number(loanRow.repaidAmount),
       principal_amount: Number(loanRow.principalAmount),
       apr_bps: loanRow.aprBps,
@@ -83,6 +84,10 @@ export async function POST(request: NextRequest) {
     };
     if (loan.status === "repaid") return NextResponse.json({ error: "Loan is already fully repaid" }, { status: 400 });
     if (loan.status === "defaulted") return NextResponse.json({ error: "Loan is in default" }, { status: 400 });
+
+    if (!isRepayableStatus(loan.status)) {
+      return NextResponse.json({ error: "Loan is not in a repayable state" }, { status: 400 });
+    }
 
     // Prevent duplicate txHash
     const [existingTx] = await db
@@ -126,7 +131,7 @@ export async function POST(request: NextRequest) {
       ...lenders.map((l) => l.address).filter((a) => a.length > 0),
       ...(platformWallet ? [platformWallet] : []),
     ];
-    if (allowedDestinations.length === 0) {
+    if (lenderPayouts.length === 0 || allowedDestinations.length === 0) {
       return NextResponse.json(
         { error: "No lender wallet is recorded for this loan, so the repayment cannot be verified" },
         { status: 409 }
@@ -167,11 +172,13 @@ export async function POST(request: NextRequest) {
           status: loans.status,
           repaidAmount: loans.repaidAmount,
           principalAmount: loans.principalAmount,
+          fundedAmount: loans.fundedAmount,
           aprBps: loans.aprBps,
           durationDays: loans.durationDays,
         }).from(loans).where(and(eq(loans.id, loanId), eq(loans.borrowerId, user.id))).for("update").limit(1);
         if (!lockedLoan) throw new Error("Loan not found");
-        if (lockedLoan.status === "repaid" || lockedLoan.status === "defaulted") throw new Error("Loan is no longer repayable");
+        const lockedStatus = effectiveLoanStatus(lockedLoan.status, lockedLoan.principalAmount, lockedLoan.fundedAmount);
+        if (!isRepayableStatus(lockedStatus)) throw new Error("Loan is no longer repayable");
         const lockedPrincipal = Number(lockedLoan.principalAmount);
         const lockedInterest = lockedPrincipal * (Number(lockedLoan.aprBps ?? 0) / 10000) * (Number(lockedLoan.durationDays ?? 30) / 365);
         // The platform fee is admin-configurable (issue #324) but locked per loan:
