@@ -1,0 +1,72 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import BorrowerRepayPage from "@/app/dashboard/borrower/repay/page";
+
+const { recent, lookup } = vi.hoisted(() => ({ recent: vi.fn(), lookup: vi.fn() }));
+vi.mock("@/lib/db/client", () => ({ getDb: () => ({}) }));
+vi.mock("@/lib/db/queries", () => ({
+  getBorrowerLoans: recent,
+  getBorrowerLoanById: lookup,
+  getProfile: async () => null,
+}));
+vi.mock("@/lib/auth/session", () => ({
+  requireAuthenticatedUser: async () => ({ user: { id: "current-borrower" } }),
+}));
+vi.mock("@/lib/dashboard/metrics", () => ({
+  getBorrowerDashboardMetrics: async () => ({}),
+  presentBorrowerMetrics: () => [],
+}));
+vi.mock("@/components/dashboard/WorkspaceFrame", () => ({
+  WorkspaceFrame: ({ children }: { children: React.ReactNode }) => children,
+}));
+vi.mock("@/components/dashboard/borrower/BorrowerRepayWidget", () => ({
+  BorrowerRepayWidget: ({ loan }: { loan: { id: string } }) => "pay:" + loan.id,
+}));
+
+const active = {
+  id: "aaaaaaaa-1111-4111-8111-111111111111",
+  status: "active", principal_amount: "100", funded_amount: "100",
+};
+const other = { ...active, id: "bbbbbbbb-1111-4111-8111-111111111111" };
+
+async function render(loanId?: string | string[]) {
+  return renderToStaticMarkup(await BorrowerRepayPage({ searchParams: Promise.resolve({ loanId }) }));
+}
+
+describe("Borrower repayment links", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    recent.mockResolvedValue([active]);
+    lookup.mockResolvedValue(null);
+  });
+
+  it("defaults to a current loan only when the URL omits loanId", async () => {
+    expect(await render()).toContain("pay:" + active.id);
+    expect(await render(active.id)).toContain("pay:" + active.id);
+    expect(lookup).not.toHaveBeenCalled();
+  });
+
+  it("never substitutes a different loan for invalid or ambiguous links", async () => {
+    for (const id of ["", "invalid", [active.id, other.id]]) {
+      const html = await render(id);
+      expect(html).not.toContain("pay:");
+      expect(html).toContain("View active loans");
+    }
+    expect(lookup).not.toHaveBeenCalled();
+  });
+
+  it("does not accept a settled or missing loan", async () => {
+    recent.mockResolvedValue([active, { ...other, status: "repaid" }]);
+    expect(await render(other.id)).not.toContain("pay:");
+    recent.mockResolvedValue([active]);
+    expect(await render(other.id)).not.toContain("pay:");
+  });
+
+  it("retrieves a requested older loan for the authenticated borrower", async () => {
+    lookup.mockResolvedValue(other);
+    const html = await render(other.id.toUpperCase());
+    expect(lookup).toHaveBeenCalledWith(expect.anything(), "current-borrower", other.id);
+    expect(html).toContain("pay:" + other.id);
+    expect(html).not.toContain("pay:" + active.id);
+  });
+});

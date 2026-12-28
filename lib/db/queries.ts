@@ -63,6 +63,16 @@ export async function getBorrowerLoans(db: Db | null, borrowerId: string, limit 
   return rows.map(loanToRow);
 }
 
+export async function getBorrowerLoanById(
+  db: Db | null, borrowerId: string, loanId: string,
+): Promise<LoanRow | null> {
+  if (!db) return null;
+  const [row] = await db.select().from(loans)
+    .where(and(eq(loans.id, loanId), eq(loans.borrowerId, borrowerId)))
+    .limit(1);
+  return row ? loanToRow(row) : null;
+}
+
 export async function getLoansByIds(db: Db | null, ids: string[]): Promise<LoanRow[]> {
   if (!db || ids.length === 0) return [];
   const rows = await db.select().from(loans).where(inArray(loans.id, ids));

@@ -4,7 +4,8 @@ import { requireAuthenticatedUser } from "@/lib/auth/session";
 import { getBorrowerDashboardMetrics, presentBorrowerMetrics } from "@/lib/dashboard/metrics";
 import { borrowerNavLinks } from "@/lib/dashboard/borrower-links";
 import { getDb } from "@/lib/db/client";
-import { getBorrowerLoans, getProfile } from "@/lib/db/queries";
+import { isUuid } from "@/lib/http/request-validation";
+import { getBorrowerLoanById, getBorrowerLoans, getProfile } from "@/lib/db/queries";
 import { Badge } from "@/components/ui/Badge";
 import { formatCurrency, formatDateUtc } from "@/lib/utils/formatting";
 import { getFundingProgress } from "@/lib/loans/funding";
@@ -12,16 +13,23 @@ import { getFundingProgress } from "@/lib/loans/funding";
 export default async function BorrowerRepayPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ loanId?: string }> | { loanId?: string };
+  searchParams?: Promise<{ loanId?: string | string[] }>;
 }) {
   const resolvedParams = searchParams ? await searchParams : {};
-  const targetLoanId = resolvedParams?.loanId;
+  const explicitTarget = resolvedParams.loanId !== undefined;
+  const targetLoanId = isUuid(resolvedParams.loanId) ? resolvedParams.loanId.toLowerCase() : null;
 
   const { user } = await requireAuthenticatedUser("borrower");
   const metrics  = await getBorrowerDashboardMetrics(user.id);
 
   const db = getDb();
-  const [loans, profile] = await Promise.all([getBorrowerLoans(db, user.id, 20), getProfile(db, user.id)]);
+  const [recentLoans, profile] = await Promise.all([getBorrowerLoans(db, user.id, 20), getProfile(db, user.id)]);
+
+  // A valid link may refer to a loan outside the recent history window.
+  const olderLoan = targetLoanId && !recentLoans.some((loan) => loan.id === targetLoanId)
+    ? await getBorrowerLoanById(db, user.id, targetLoanId)
+    : null;
+  const loans = olderLoan ? [...recentLoans, olderLoan] : recentLoans;
 
   // A loan is only repayable once lenders have covered the full principal —
   // a partially filled request is not yet active (Issue #269).
@@ -38,8 +46,8 @@ export default async function BorrowerRepayPage({
   // Statuses: "funded" (just funded by lender), "active" (repayment in progress)
   const REPAYABLE_STATUSES = ["active", "funded", "approved"];
   const repayableLoans = normalizedLoans.filter((l) => REPAYABLE_STATUSES.includes(String(l.status)));
-  const repayableLoan = targetLoanId
-    ? repayableLoans.find((l) => String(l.id) === targetLoanId) ?? repayableLoans[0] ?? null
+  const repayableLoan = explicitTarget
+    ? repayableLoans.find((loan) => loan.id === targetLoanId) ?? null
     : repayableLoans[0] ?? null;
   const pendingLoans = normalizedLoans.filter((l) => String(l.status) === "requested");
   const dueAmount = repayableLoan
@@ -58,7 +66,15 @@ export default async function BorrowerRepayPage({
       links={borrowerNavLinks}
     >
       <div className="workspace-stack">
-        {!repayableLoan ? (
+        {explicitTarget && !repayableLoan ? (
+          <article className="workspace-card workspace-card--full">
+            <h2 className="workspace-card-title">Loan unavailable for repayment</h2>
+            <p className="workspace-card-copy">
+              Check the link or choose a loan from your account before making a payment.
+            </p>
+            <a href="/dashboard/borrower/repay">View active loans</a>
+          </article>
+        ) : !repayableLoan ? (
           <article className="workspace-card workspace-card--full" style={{ textAlign: "center", padding: "2.5rem 1.5rem" }}>
             <div style={{ fontSize: "2rem", marginBottom: "0.75rem" }}>✅</div>
             <h2 className="workspace-card-title">No Active Loans</h2>
@@ -119,6 +135,7 @@ export default async function BorrowerRepayPage({
             )}
 
             <BorrowerRepayWidget
+              key={repayableLoan.id}
               loan={{
                 id: String(repayableLoan.id),
                 principal_amount: Number(repayableLoan.principal_amount),
