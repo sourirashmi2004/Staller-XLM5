@@ -9,7 +9,7 @@ interface SiteFooterProps {
   links: FooterLink[];
 }
 
-const REPO_URL = "https://github.com/thisisouvik/trustlend-stellar";
+const REPO_URL = "https://github.com/sourirashmi2004/Staller-XLM5";
 
 export function SiteFooter({ links }: SiteFooterProps) {
   const year = new Date().getUTCFullYear();

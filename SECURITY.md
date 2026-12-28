@@ -2,7 +2,7 @@
 
 Steller-XLM is an open-source decentralized lending protocol built on Stellar and Soroban. We welcome security researchers, developers, and community members to inspect our smart contracts, API endpoints, and infrastructure to help identify potential vulnerabilities.
 
-> **Open-Source Notice:** Steller-XLM is a completely free, community-driven open-source project. We do **not** offer paid bug bounties, financial rewards, or monetary compensation for vulnerability submissions or contributions. Valid, responsibly disclosed vulnerabilities receive safe harbor, timely remediation, and public credit in release notes and security advisories. Voluntary funding or sponsorship to support open-source infrastructure and development is warmly welcome via [FUNDING.json](FUNDING.json) or by contacting `souvikmandals10@gmail.com`.
+> **Open-Source Notice:** Steller-XLM is a completely free, community-driven open-source project. We do **not** offer paid bug bounties, financial rewards, or monetary compensation for vulnerability submissions or contributions. Valid, responsibly disclosed vulnerabilities receive safe harbor, timely remediation, and public credit in release notes and security advisories.
 
 ---
 
@@ -11,7 +11,7 @@ Steller-XLM is an open-source decentralized lending protocol built on Stellar an
 If you discover a security vulnerability within Steller-XLM, **do NOT open a public GitHub issue** or publicly disclose the issue until it has been acknowledged, investigated, and remediated by the maintainers.
 
 ### Secure Disclosure Instructions
-1. **Email:** Send your report securely to `souvikmandals10@gmail.com` (Maintainer Email) or submit via GitHub Private Vulnerability Reporting.
+1. Use [GitHub private vulnerability reporting](https://github.com/sourirashmi2004/Staller-XLM5/security/advisories/new) if available. If disabled, ask the maintainer for a private contact channel without sharing vulnerability details.
 2. **Details Required:**
    - **Summary:** Concise explanation of the vulnerability and its potential impact.
    - **Component:** The specific smart contract, API endpoint, script, or component affected.
@@ -88,4 +88,4 @@ Steller-XLM considers security research conducted in accordance with this policy
 
 ## 6. Tracked Dependency Advisories
 
-- [GHSA-848j-6mx2-7j84 (CVE-2025-14505)](https://github.com/advisories/GHSA-848j-6mx2-7j84) affects the locked `elliptic@6.6.1`. The dependency path is `@creit.tech/stellar-wallets-kit` → `@hot-wallet/sdk` → `@near-js/crypto` → `secp256k1` → `elliptic`. Track removal in [#525](https://github.com/thisisouvik/trustlend-stellar/issues/525) and recheck the path after the wallet-kit v3 migration or an upstream replacement of `elliptic`.
+- [GHSA-848j-6mx2-7j84 (CVE-2025-14505)](https://github.com/advisories/GHSA-848j-6mx2-7j84) affects the locked `elliptic@6.6.1`. The dependency path is `@creit.tech/stellar-wallets-kit` → `@hot-wallet/sdk` → `@near-js/crypto` → `secp256k1` → `elliptic`. See [upstream issue #525](https://github.com/thisisouvik/trustlend-stellar/issues/525) and recheck the path after the wallet-kit v3 migration or an upstream replacement of `elliptic`.

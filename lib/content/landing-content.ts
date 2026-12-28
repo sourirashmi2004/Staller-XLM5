@@ -15,7 +15,7 @@ import type {
 } from "@/types/landing";
 
 /** Canonical repository, used for every security/source link below. */
-const REPO_URL = "https://github.com/thisisouvik/trustlend-stellar";
+const REPO_URL = "https://github.com/sourirashmi2004/Staller-XLM5";
 
 export const navItems: NavItem[] = [
   { label: "How it works", href: "#how-it-works" },
@@ -205,7 +205,7 @@ export const trustBadges: TrustBadge[] = [
   {
     label: "Automated security audits",
     detail: "Every commit runs cargo-audit and Clippy against the Soroban contracts.",
-    href: `${REPO_URL}/blob/main/.github/workflows/contract-security.yml`,
+    href: `https://github.com/thisisouvik/trustlend-stellar/blob/main/.github/workflows/contract-security.yml`,
     icon: "openSource",
     external: true,
   },

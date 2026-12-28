@@ -10,7 +10,6 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/thisisouvik/trustlend-stellar/actions/workflows/ci.yml"><img src="https://github.com/thisisouvik/trustlend-stellar/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license" /></a>
   <img src="https://img.shields.io/badge/Next.js-16-000?logo=next.js" alt="Next.js 16" />
   <img src="https://img.shields.io/badge/Soroban-Rust-orange?logo=rust" alt="Soroban / Rust" />
@@ -150,8 +149,8 @@ To run the application and its supporting services on a single host, see the
 [Docker Compose self-hosting guide](docs/self-hosting.md).
 
 ```bash
-git clone https://github.com/thisisouvik/trustlend-stellar.git
-cd trustlend-stellar
+git clone https://github.com/sourirashmi2004/Staller-XLM5.git
+cd Staller-XLM5
 npm install
 cp .env.example .env.local   # fill in DATABASE_URL, SESSION_SECRET, SIWS_SERVER_SECRET
 npm run db:migrate           # export a direct DATABASE_URL in your shell first
@@ -241,19 +240,12 @@ Good first stops: the [roadmap](docs/roadmap.md), open issues labelled `good fir
 
 Please do **not** open public issues for vulnerabilities. Follow the coordinated disclosure process in [SECURITY.md](SECURITY.md). Note that Steller-XLM is a completely free open-source project with **no** paid bug bounties or financial rewards; verified disclosures receive safe harbor and public attribution.
 
-## Sponsoring & Funding
-
-Steller-XLM is completely free and open source. If you or your organization would like to support ongoing development, security hardening, and open-source infrastructure, voluntary sponsorships and grants are welcome:
-
-- **Drips / On-chain Funding:** [`FUNDING.json`](FUNDING.json) (`0x579Be22e7F1AaA2f1697F72ee89AcF7f655DfEC7`)
-- **Maintainer Contact:** `souvikmandals10@gmail.com`
-
 ## License
 
-[MIT](LICENSE) © Steller-XLM contributors
+Based on [TrustLend](https://github.com/thisisouvik/trustlend-stellar). Copyright (c) 2026 TrustLend. See the [MIT license](LICENSE) and [original contributors](https://github.com/thisisouvik/trustlend-stellar/graphs/contributors).
 
 <p align="center">
-  <a href="https://github.com/thisisouvik/trustlend-stellar/graphs/contributors">
-    <img src="https://contrib.rocks/image?repo=thisisouvik/trustlend-stellar" alt="Contributors" />
+  <a href="https://github.com/sourirashmi2004/Staller-XLM5/graphs/contributors">
+    <img src="https://contrib.rocks/image?repo=sourirashmi2004/Staller-XLM5" alt="Contributors" />
   </a>
 </p>

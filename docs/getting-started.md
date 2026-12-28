@@ -78,17 +78,17 @@ stellar --version
 
 ### Fork First
 
-If you plan to contribute, [fork the repository](https://github.com/thisisouvik/trustlend-stellar/fork) on GitHub, then clone your fork:
+If you plan to contribute, [fork the repository](https://github.com/sourirashmi2004/Staller-XLM5/fork) on GitHub, then clone your fork:
 
 ```bash
-git clone https://github.com/<your-username>/trustlend-stellar.git
-cd trustlend-stellar
+git clone https://github.com/<your-username>/Staller-XLM5.git
+cd Staller-XLM5
 ```
 
 Add the original repo as an upstream remote so you can sync changes:
 
 ```bash
-git remote add upstream https://github.com/thisisouvik/trustlend-stellar.git
+git remote add upstream https://github.com/sourirashmi2004/Staller-XLM5.git
 ```
 
 ---
@@ -406,7 +406,7 @@ Valid scopes include: `lending`, `escrow`, `governance`, `frontend`, `ci`, `db`,
    ```bash
    git push -u origin feat/lending-add-feature
    ```
-   Then open a PR at `https://github.com/thisisouvik/trustlend-stellar/pulls`
+   Then open a PR at `https://github.com/sourirashmi2004/Staller-XLM5/pulls`
 
 4. Ensure CI passes. Respond to reviewer feedback.
 
