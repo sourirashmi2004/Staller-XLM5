@@ -150,51 +150,45 @@ export type LenderPayout = LenderContribution & {
 /** Stellar caps a transaction at 100 operations; we also need one for the fee. */
 export const MAX_LENDERS_PER_REPAYMENT = 99;
 
+// Match the seven-decimal amount sent to Operation.payment. Keep the
+// division and all intermediate products in integer stroops.
+function toStroops(value: number): bigint {
+  if (!Number.isFinite(value) || value <= 0 || value >= 1e21) return 0n;
+  return BigInt(value.toFixed(7).replace(".", ""));
+}
+
 /**
- * Split a repayment across every lender who funded the loan, pro-rata to what
- * each contributed.
- *
- * Rounds each payout to 7 decimals (Stellar's precision) and hands any
- * remainder from that rounding to the largest contributor, so the payouts sum
- * to exactly `amountToLenders` and no dust is stranded.
+ * Allocate whole stroops pro rata, then distribute the residual one at a
+ * time by largest fractional remainder. Resolve ties by wallet address so
+ * database row order cannot change who receives the final stroop.
  */
 export function splitRepaymentAcrossLenders(
   amountToLenders: number,
   contributions: LenderContribution[]
 ): LenderPayout[] {
-  const valid = contributions.filter((entry) => entry.contribution > 0);
+  const amount = toStroops(amountToLenders);
+  const lenders = contributions
+    .map((entry) => ({ entry, weight: toStroops(entry.contribution) }))
+    .filter(({ weight }) => weight > 0n);
+  const total = lenders.reduce((sum, { weight }) => sum + weight, 0n);
+  if (!amount || !total) return [];
 
-  if (valid.length === 0 || amountToLenders <= 0) {
-    return [];
-  }
-
-  const totalContributed = valid.reduce((sum, entry) => sum + entry.contribution, 0);
-
-  if (totalContributed <= 0) {
-    return [];
-  }
-
-  const payouts: LenderPayout[] = valid.map((entry) => {
-    const share = entry.contribution / totalContributed;
-
-    return {
-      ...entry,
-      share,
-      payout: Number((amountToLenders * share).toFixed(7)),
-    };
+  const allocations = lenders.map(({ entry, weight }) => {
+    const product = amount * weight;
+    return { entry, weight, units: product / total, remainder: product % total };
   });
+  const residual = amount - allocations.reduce((sum, a) => sum + a.units, 0n);
+  const ranked = [...allocations].sort((a, b) => {
+    if (a.remainder !== b.remainder) return a.remainder > b.remainder ? -1 : 1;
+    if (a.entry.address === b.entry.address) return 0;
+    return a.entry.address < b.entry.address ? -1 : 1;
+  });
+  for (let i = 0; i < Number(residual); i++) ranked[i].units += 1n;
 
-  // Reconcile rounding drift against the largest contributor.
-  const distributed = payouts.reduce((sum, entry) => sum + entry.payout, 0);
-  const drift = Number((amountToLenders - distributed).toFixed(7));
-
-  if (drift !== 0) {
-    const largest = payouts.reduce((best, entry) =>
-      entry.contribution > best.contribution ? entry : best
-    );
-    largest.payout = Number((largest.payout + drift).toFixed(7));
-  }
-
-  // Drop anyone whose slice rounds away to nothing — Stellar rejects 0 payments.
-  return payouts.filter((entry) => entry.payout > 0);
+  // Preserve input order and omit zero-value Stellar operations.
+  return allocations.filter(({ units }) => units > 0n).map(({ entry, weight, units }) => {
+    const payout = Number(units) / 1e7;
+    if (toStroops(payout) !== units) throw new RangeError("Payout exceeds numeric precision");
+    return { ...entry, share: Number(weight) / Number(total), payout };
+  });
 }

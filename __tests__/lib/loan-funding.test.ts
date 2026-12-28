@@ -210,7 +210,7 @@ describe("splitRepaymentAcrossLenders", () => {
     expect(Number(distributed.toFixed(7))).toBe(100);
   });
 
-  it("hands rounding drift to the largest contributor", () => {
+  it("preserves the total for highly unequal contributions", () => {
     const payouts = splitRepaymentAcrossLenders(100, [
       { lenderId: "a", address: "GA", contribution: 999999 },
       { lenderId: "b", address: "GB", contribution: 1 },
@@ -218,6 +218,32 @@ describe("splitRepaymentAcrossLenders", () => {
 
     const distributed = payouts.reduce((sum, entry) => sum + entry.payout, 0);
     expect(Number(distributed.toFixed(7))).toBe(100);
+  });
+
+  it("never creates extra stroops when several tiny payouts round up", () => {
+    const lenders = ["E", "D", "C", "B", "A"].map((address) => ({
+      lenderId: address, address, contribution: 1,
+    }));
+    const recipients = (entries: typeof lenders) =>
+      splitRepaymentAcrossLenders(0.0000003, entries)
+        .map(({ address, payout }) => [address, payout])
+        .sort();
+    const expected = [["A", 1e-7], ["B", 1e-7], ["C", 1e-7]];
+    expect(recipients(lenders)).toEqual(expected);
+    expect(recipients(lenders.reverse())).toEqual(expected);
+  });
+
+  it("conserves the signed amount across the full lender count range", () => {
+    for (let count = 1; count <= MAX_LENDERS_PER_REPAYMENT; count++) {
+      const lenders = Array.from({ length: count }, (_, i) => ({
+        lenderId: String(i), address: "G" + i, contribution: (i % 7 + 1) / 10,
+      }));
+      for (const stroops of [1, 3, 17, 101, 123456789]) {
+        const payouts = splitRepaymentAcrossLenders(stroops / 1e7, lenders);
+        expect(payouts.every(({ payout }) => payout > 0)).toBe(true);
+        expect(payouts.reduce((sum, p) => sum + Math.round(p.payout * 1e7), 0)).toBe(stroops);
+      }
+    }
   });
 
   it("handles a single lender as a full payout", () => {
