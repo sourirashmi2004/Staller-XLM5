@@ -7,6 +7,8 @@ tests) see [docs/getting-started.md](docs/getting-started.md).
 
 ## Ways to contribute
 
+Browse the [task drafts](docs/contributor-tasks.md) for scoped work with test cases.
+
 - [Report a bug](https://github.com/sourirashmi2004/Staller-XLM5/issues/new?template=bug.yml) or
   [propose an improvement](https://github.com/sourirashmi2004/Staller-XLM5/issues/new?template=proposal.yml). For anything security-related, follow
   [SECURITY.md](SECURITY.md) instead of opening a public issue.

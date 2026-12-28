@@ -1,9 +1,9 @@
 # Disaster Recovery — Database Backups
 
-How Steller-XLM's PostgreSQL database is backed up, and how to restore it.
+This repository provides a backup script and a manual recovery procedure.
+It does not schedule backups or alert on missed runs. Configure a scheduler
+and monitor the last successful upload before relying on this procedure.
 
-- **Schedule:** every day at **00:00 UTC**
-- **Runner:** [`.github/workflows/db-backup.yml`](../.github/workflows/db-backup.yml)
 - **Script:** [`scripts/backup.sh`](../scripts/backup.sh)
 - **Destination:** `s3://$S3_BUCKET/backups/YYYY/MM/trustlend-<timestamp>.dump.enc`
 - **Encryption:** AES-256-CBC (PBKDF2, 600k iterations) applied **before** upload
@@ -11,7 +11,7 @@ How Steller-XLM's PostgreSQL database is backed up, and how to restore it.
 
 ---
 
-## 1. What the nightly job does
+## 1. What the script does
 
 1. **Dump** — `pg_dump --format=custom --no-owner --no-privileges`, a full dump of
    schema *and* data.
@@ -29,14 +29,13 @@ How Steller-XLM's PostgreSQL database is backed up, and how to restore it.
 The plaintext dump only ever exists inside a `mktemp -d` directory that is
 removed by an `EXIT` trap, on success or failure.
 
-If a scheduled run fails, the workflow opens (or comments on) a GitHub issue
-labelled `backup-failure`.
+Configure your scheduler to alert on nonzero exit codes and missed runs.
 
 ---
 
 ## 2. One-time setup
 
-### Repository secrets
+### Backup runner environment
 
 | Secret | Value |
 |---|---|
@@ -45,8 +44,8 @@ labelled `backup-failure`.
 | `S3_BUCKET` | Destination bucket name, no `s3://` prefix |
 | `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | Credentials for a backup-only IAM user |
 
-Optional repository **variables**: `AWS_REGION` (default `us-east-1`),
-`PG_MAJOR` (default `17`), `BACKUP_RETENTION_DAYS`, `BACKUP_EXCLUDE_SCHEMAS`.
+Configure the AWS region for your runner. Optional script variables include
+`BACKUP_RETENTION_DAYS` and `BACKUP_EXCLUDE_SCHEMAS`.
 
 > ⚠️ **`BACKUP_ENCRYPTION_KEY` is not recoverable.** Lose it and every backup
 > becomes permanently unreadable. Rotating it does not re-encrypt existing
@@ -180,8 +179,7 @@ BACKUP_DRY_RUN=1 bash scripts/backup.sh
 ```
 
 This dumps, verifies, encrypts and verifies the decryption round-trip, then
-stops before the upload. The workflow also exposes this via
-**Actions → Automated DB Backup → Run workflow → dry run**.
+stops before the upload. The script still checks that `S3_BUCKET` is set.
 
 Automated coverage for the script's safety properties (missing config is
 rejected, empty and corrupt dumps are refused, no plaintext survives) lives in
@@ -205,14 +203,9 @@ hypothesis, not a backup.**
 
 ## 5. Known limitations
 
-- **Scheduling is best-effort.** GitHub may delay scheduled workflows under
-  load, so the run time is approximate. GitHub also disables scheduled workflows
-  in repositories with no activity for 60 days — if the repo goes quiet, confirm
-  the schedule is still enabled.
-- **Recovery point objective is 24 hours.** Up to a day of writes can be lost.
-  Neon's own point-in-time restore (branch from a timestamp) is the tool for a
-  tighter RPO; this job is the independent, off-site copy that survives losing
-  the Neon project.
+- **Recovery depends on actual backup frequency.** A daily schedule only meets
+  a 24-hour recovery target if every run finishes and the resulting dumps
+  can be restored. Verify that the newest recoverable copy meets your target.
 - **Restores are manual.** There is deliberately no automated restore path — an
   automated process that can overwrite production is a bigger risk than the
   minutes it saves.

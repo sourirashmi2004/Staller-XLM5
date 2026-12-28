@@ -23,6 +23,7 @@
   <a href="https://youtu.be/V-SQxunQLow">Upstream walkthrough</a> ·
   <a href="docs/getting-started.md">Getting started</a> ·
   <a href="docs/roadmap.md">Roadmap</a> ·
+  <a href="docs/contributor-tasks.md">Contributor tasks</a> &middot;
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
